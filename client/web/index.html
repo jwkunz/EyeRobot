@@ -4,41 +4,141 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>EyeRobot</title>
-    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <canvas id="stars" aria-hidden="true"></canvas>
+
     <main>
-      <h1>EyeRobot</h1>
-      <p class="muted">Platform test: how fast does this device enhance a small picture?</p>
+      <header>
+        <svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="orbit" cx="50" cy="50" r="46" />
+          <circle class="orbit inner" cx="50" cy="50" r="38" />
+          <circle class="iris" cx="50" cy="50" r="24" />
+          <circle class="pupil" cx="50" cy="50" r="10" />
+          <circle class="glint" cx="43" cy="43" r="4" />
+        </svg>
+        <div>
+          <h1>EyeRobot</h1>
+          <p>Deep-space image enhancement, entirely on this device</p>
+        </div>
+      </header>
 
-      <pre id="device">Reading this device…</pre>
-      <p id="notice" class="notice" hidden></p>
+      <section class="panel">
+        <button id="choose" class="wide">Choose picture</button>
+        <figure id="source" hidden>
+          <button class="picture" aria-label="Zoom in on the original">
+            <img id="original" alt="The chosen picture" />
+          </button>
+          <figcaption><span id="name"></span><span>Tap to zoom</span></figcaption>
+          <div id="edit-before"></div>
+        </figure>
+      </section>
 
-      <div class="buttons">
-        <button id="quick" disabled>Run quick test</button>
-        <button id="slow" disabled>Run slow models</button>
-      </div>
-      <p class="muted">
-        The quick test takes under a minute on most devices. The slow models can take several
-        minutes. Keep the app open while a test runs.
-      </p>
+      <section class="panel">
+        <fieldset id="settings">
+          <label>
+            Model
+            <select id="model">
+              <option value="general">Fast general (photos)</option>
+              <option value="anime-video">Anime, fastest</option>
+              <option value="anime">Anime and art, slow</option>
+              <option value="photo">Best quality photo, very slow</option>
+            </select>
+          </label>
+          <div class="label">
+            Size
+            <div class="segments" role="radiogroup" aria-label="Size">
+              <label><input type="radio" name="scale" value="2" /><span>2×</span></label>
+              <label><input type="radio" name="scale" value="3" /><span>3×</span></label>
+              <label><input type="radio" name="scale" value="4" checked /><span>4×</span></label>
+            </div>
+          </div>
+          <label id="denoise-row">
+            <span class="split">Denoise <output id="denoise-value">0.5</output></span>
+            <input id="denoise" type="range" min="0" max="1" step="0.05" value="0.5" />
+          </label>
+        </fieldset>
+        <button id="enhance" class="primary wide" disabled>Enhance</button>
+      </section>
 
-      <p id="status" role="status"></p>
-      <progress id="progress" max="1" value="0" hidden></progress>
+      <section id="working" class="panel" hidden>
+        <div class="track"><div id="bar"></div></div>
+        <div class="split">
+          <span id="activity" role="status"></span>
+          <button id="cancel">Cancel</button>
+        </div>
+      </section>
 
-      <figure id="pictures" hidden>
-        <img id="before" alt="Test picture before enhancement" />
-        <img id="after" alt="Test picture after enhancement" />
-        <figcaption id="caption"></figcaption>
-      </figure>
+      <p id="problem" class="notice" role="alert" hidden></p>
 
-      <h2>Results</h2>
-      <textarea id="results" readonly rows="14"></textarea>
-      <div class="buttons">
-        <button id="copy">Copy results</button>
-        <button id="clear">Clear</button>
-      </div>
+      <section id="results" class="panel" hidden>
+        <h2>Enhanced</h2>
+        <figure>
+          <button class="picture" aria-label="Zoom in on the enhanced picture">
+            <img id="result" alt="The enhanced picture" />
+          </button>
+          <figcaption><span id="details"></span><span>Tap to zoom</span></figcaption>
+          <div class="totals">
+            <strong id="net"></strong>
+            <span id="size"></span>
+            <span id="steps"></span>
+          </div>
+          <div id="edit-after"></div>
+        </figure>
+        <div class="actions">
+          <button id="apply" class="wide" hidden>Apply edits to result</button>
+          <button id="save" class="primary wide">Save copy</button>
+          <div class="pair">
+            <button id="repeat">Repeat 4×</button>
+            <button id="decimate">Decimate ½</button>
+          </div>
+          <p id="too-big" class="notice" hidden></p>
+          <p class="muted">
+            Repeat enhances this result again, using the settings above. Decimate halves its width and
+            height. Enhance starts over from the original. Edits to the result are included when you
+            save; Repeat and Decimate use them only after you apply them.
+          </p>
+          <button id="replace" class="danger wide">Replace original</button>
+        </div>
+        <p id="outcome" class="muted" role="status"></p>
+      </section>
     </main>
+
+    <dialog id="confirm">
+      <h2>Replace the original?</h2>
+      <p>
+        The enhanced picture will be written over your original, which cannot be undone. Location
+        information in it will be removed.
+      </p>
+      <form method="dialog" class="buttons">
+        <button value="keep">Keep original</button>
+        <button value="replace" class="danger">Replace it</button>
+      </form>
+    </dialog>
+
+    <div id="cropper" hidden>
+      <div class="stage">
+        <div id="crop-frame">
+          <img id="crop-image" alt="Choose the part to keep" draggable="false" />
+          <div id="crop-box">
+            <i data-edge="nw"></i><i data-edge="ne"></i><i data-edge="sw"></i><i data-edge="se"></i>
+          </div>
+        </div>
+      </div>
+      <div class="bar">
+        <button id="crop-cancel">Cancel</button>
+        <button id="crop-whole">Whole</button>
+        <button id="crop-use" class="primary">Use</button>
+      </div>
+    </div>
+
+    <div id="viewer" hidden>
+      <img id="zoomed" alt="" draggable="false" />
+      <p id="viewer-title"></p>
+      <button id="close" aria-label="Close">✕</button>
+      <p class="hint">Pinch or scroll to zoom · drag to move · double-tap to jump</p>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

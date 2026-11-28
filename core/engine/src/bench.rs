@@ -1,7 +1,7 @@
 //! Timing a model on a device, comparably across machines.
 use std::time::Instant;
 
-use crate::{models::ModelInfo, tile, Device, Error, Rgb};
+use crate::{models::ModelInfo, tile, Device, Result, Rgb};
 
 /// The input and tile sizes used by the feasibility spike, so that results can
 /// be compared with `docs/feasibility.md`.
@@ -26,7 +26,7 @@ pub fn run(
     device: Device,
     threads: usize,
     progress: impl FnMut(usize, usize),
-) -> Result<Report, Error> {
+) -> Result<Report> {
     let input = sample(SIDE);
     let started = Instant::now();
     let mut loaded = model.load(device, threads)?;

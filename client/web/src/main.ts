@@ -1,149 +1,267 @@
-// M0 platform test screen. The real interface arrives with M2.
+// Choose a picture, enhance it, then save a copy or replace the original.
+import '@fontsource/orbitron/latin-600.css';
+import '@fontsource/orbitron/latin-800.css';
+import './style.css';
+
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
-interface SystemInfo {
-  version: string;
-  os: string;
-  arch: string;
-  cpu_threads: number;
-  gpus: string[];
-  /** Set if the app stopped during a GPU run last time. */
-  crashed: string | null;
+import { Picture } from './picture';
+import { drawStars } from './stars';
+
+interface Picked {
+  name: string;
+  preview: string;
 }
 
-interface Result {
-  load_seconds: number;
-  run_seconds: number;
-  megapixels_per_second: number;
-  /** Likeness of the GPU's picture to the CPU's, once both have run. */
-  gpu_vs_cpu_db: number | null;
-  before: string;
-  after: string;
+interface Finished {
+  width: number;
+  height: number;
+  device: string;
+  seconds: number;
+  preview: string;
+  steps: string;
+  no_replace: string | null;
+  net_scale: number;
+  max_pixels: number;
+  can_decimate: boolean;
+  notes: string[];
 }
-
-type DeviceKind = 'cpu' | 'gpu';
-
-const QUICK = ['realesr-animevideov3-x4', 'realesr-general-x4v3'];
-const SLOW = ['realesrgan-x4plus-anime', 'realesrgan-x4plus'];
-const STORE = 'eyerobot.results';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const quick = $<HTMLButtonElement>('quick');
-const slow = $<HTMLButtonElement>('slow');
-const status = $('status');
-const progress = $<HTMLProgressElement>('progress');
-const results = $<HTMLTextAreaElement>('results');
+const choose = $<HTMLButtonElement>('choose');
+const original = $<HTMLImageElement>('original');
+const result = $<HTMLImageElement>('result');
+const model = $<HTMLSelectElement>('model');
+const denoise = $<HTMLInputElement>('denoise');
+const settings = $<HTMLFieldSetElement>('settings');
+const enhance = $<HTMLButtonElement>('enhance');
+const cancel = $<HTMLButtonElement>('cancel');
+const save = $<HTMLButtonElement>('save');
+const apply = $<HTMLButtonElement>('apply');
+const repeat = $<HTMLButtonElement>('repeat');
+const decimate = $<HTMLButtonElement>('decimate');
+const replace = $<HTMLButtonElement>('replace');
+const confirmation = $<HTMLDialogElement>('confirm');
+const bar = $('bar');
+const activity = $('activity');
+const problem = $('problem');
+const outcome = $('outcome');
 
-let info: SystemInfo;
+/** Everything the buttons depend on. */
+const state = {
+  picked: false,
+  working: false,
+  /** The latest result, if there is one. */
+  latest: null as Finished | null,
+  saved: false,
+  replaced: false,
+};
+let started = 0;
+let device = '';
 
-function load(): string[] {
+function duration(seconds: number): string {
+  const s = Math.round(seconds);
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
+}
+
+// Adjusting the result makes it differ from whatever was saved before.
+const source = new Picture('before', original, $('edit-before'), 'Adjust before enhancing', 'Original', render, fail);
+const finished = new Picture('after', result, $('edit-after'), 'Adjust the result', 'Result', () => {
+  state.saved = state.replaced = false;
+  outcome.textContent = 'Not saved yet.';
+  render();
+}, fail);
+
+/** A scale factor such as "8×", "1.5×" or "0.25×". */
+function times(factor: number): string {
+  return `${Number(factor.toFixed(4))}×`;
+}
+
+function megapixels(pixels: number): string {
+  const millions = pixels / 1e6;
+  return `${millions < 10 ? millions.toFixed(1) : Math.round(millions)} MP`;
+}
+
+function scale(): number {
+  return Number(document.querySelector<HTMLInputElement>('input[name="scale"]:checked')!.value);
+}
+
+function render() {
+  const { picked, working, latest, saved, replaced } = state;
+  choose.disabled = settings.disabled = working;
+  choose.textContent = picked ? 'Choose another' : 'Choose picture';
+  source.editor.disabled = finished.editor.disabled = working;
+  apply.hidden = !finished.editor.active;
+  apply.disabled = working;
+  enhance.disabled = working || !picked;
+  save.disabled = working || saved;
+  save.textContent = saved ? 'Saved ✓' : 'Save copy';
+  // Whether another round fits depends on the size picked now.
+  const next = latest ? latest.width * latest.height * scale() ** 2 : 0;
+  const limit = latest?.max_pixels ?? Infinity;
+  repeat.disabled = working || next > limit;
+  $('too-big').hidden = next <= limit;
+  $('too-big').textContent =
+    `Repeat ${scale()}× would make ${Math.round(next / 1e6)} megapixels and the limit is ` +
+    `${Math.round(limit / 1e6)}. Decimate first, or choose a smaller size.`;
+  repeat.textContent = `Repeat ${scale()}×`;
+  decimate.disabled = working || !latest?.can_decimate;
+  replace.disabled = working || replaced || latest?.no_replace != null;
+  replace.textContent = replaced ? 'Replaced ✓' : 'Replace original';
+  $('results').hidden = !latest;
+}
+
+function fail(error: unknown) {
+  problem.textContent = String(error);
+  problem.hidden = false;
+  problem.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+/** Runs something with every button held, and reports what goes wrong. */
+async function work(action: () => Promise<void>) {
+  state.working = true;
+  problem.hidden = true;
+  render();
   try {
-    return JSON.parse(localStorage.getItem(STORE) ?? '[]');
-  } catch {
-    return [];
+    await action();
+  } catch (error) {
+    fail(error);
   }
+  state.working = false;
+  $('working').hidden = true;
+  render();
 }
 
-let lines = load();
+choose.addEventListener('click', () =>
+  work(async () => {
+    const picture = await invoke<Picked | null>('choose');
+    // null: the picker was closed, so keep what was there.
+    if (!picture) return;
+    state.picked = true;
+    state.latest = null;
+    $('name').textContent = picture.name;
+    source.editor.reset();
+    finished.editor.reset();
+    source.set(picture.preview);
+    $('source').hidden = false;
+  }),
+);
 
-function header(): string {
-  const gpus = info.gpus.join(', ') || 'none usable';
-  return [
-    `EyeRobot ${info.version} · ${info.os} ${info.arch}`,
-    `CPU threads: ${info.cpu_threads}`,
-    `GPU: ${gpus}`,
-  ].join('\n');
-}
-
-function show() {
-  results.value = [header(), '256×256 input, 4×, tile 128', '', ...lines].join('\n');
-}
-
-function record(line: string) {
-  lines.push(line);
-  try {
-    localStorage.setItem(STORE, JSON.stringify(lines));
-  } catch {
-    // Results then last only until the app closes.
-  }
-  show();
-}
-
-function busy(on: boolean) {
-  quick.disabled = slow.disabled = on;
-  progress.hidden = !on;
-}
-
-async function run(models: string[]) {
-  busy(true);
-  // CPU first, so that each GPU picture has something to be compared with.
-  const devices: DeviceKind[] = info.gpus.length ? ['cpu', 'gpu'] : ['cpu'];
-  const total = models.length * devices.length;
-  let step = 0;
-  for (const model of models) {
-    for (const device of devices) {
-      step += 1;
-      status.textContent = `${step} of ${total}: ${model} on the ${device.toUpperCase()}…`;
-      progress.value = 0;
-      const name = `${model.padEnd(24)} ${device}`;
-      try {
-        const r = await invoke<Result>('benchmark', { model, device });
-        const match = r.gpu_vs_cpu_db === null ? '' : `  match ${r.gpu_vs_cpu_db.toFixed(0)} dB`;
-        record(
-          `${name}  ${r.run_seconds.toFixed(2)} s  (load ${r.load_seconds.toFixed(2)} s, ` +
-            `${r.megapixels_per_second.toFixed(4)} MP/s)${match}`,
-        );
-        $<HTMLImageElement>('before').src = r.before;
-        $<HTMLImageElement>('after').src = r.after;
-        $('caption').textContent = `Before and after: ${model} on the ${device.toUpperCase()}`;
-        $('pictures').hidden = false;
-      } catch (error) {
-        record(`${name}  FAILED: ${error}`);
-      }
-    }
-  }
-  status.textContent = 'Done. Tap "Copy results" to share them.';
-  busy(false);
-}
-
-$('copy').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(results.value);
-    status.textContent = 'Results copied.';
-  } catch {
-    results.select();
-    status.textContent = 'Could not copy. The text is selected; copy it by hand.';
-  }
+model.addEventListener('change', () => {
+  $('denoise-row').hidden = model.value !== 'general';
 });
-
-$('clear').addEventListener('click', () => {
-  lines = [];
-  try {
-    localStorage.removeItem(STORE);
-  } catch {
-    // Nothing was stored.
-  }
-  show();
+denoise.addEventListener('input', () => {
+  $('denoise-value').textContent = denoise.value;
 });
+settings.addEventListener('change', render);
 
-async function start() {
-  info = await invoke<SystemInfo>('system_info');
-  $('device').textContent = header();
-  if (info.crashed) {
-    $('notice').textContent = `The app stopped during a GPU test last time: ${info.crashed}`;
-    $('notice').hidden = false;
-    record(`${info.crashed.padEnd(24)} gpu  CRASHED`);
-  }
-  await listen<[number, number]>('bench-progress', ({ payload: [done, total] }) => {
-    progress.value = done / total;
+/**
+ * One step: enhance the original, repeat on the result, halve the result or make
+ * its edits permanent.
+ */
+function step(command: 'enhance' | 'repeat' | 'decimate' | 'apply') {
+  return work(async () => {
+    const enhancing = command === 'enhance' || command === 'repeat';
+    $('working').hidden = false;
+    cancel.hidden = !enhancing;
+    bar.style.width = '';
+    bar.classList.toggle('unknown', !enhancing);
+    activity.textContent = enhancing
+      ? 'Preparing…'
+      : command === 'apply'
+        ? 'Applying edits…'
+        : 'Decimating…';
+    $('working').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const request = {
+      model: model.value,
+      scale: scale(),
+      denoise: Number(denoise.value),
+      edits: source.editor.edits,
+    };
+    const parameters = enhancing
+      ? { request }
+      : command === 'apply'
+        ? { edits: finished.editor.edits }
+        : {};
+    const done = await invoke<Finished>(command, parameters);
+    state.latest = done;
+    state.saved = state.replaced = false;
+    // Applied edits are part of the picture now.
+    if (command === 'apply') finished.editor.reset();
+    finished.set(done.preview);
+    $('net').textContent = `Net scale ${times(done.net_scale)}`;
+    $('size').textContent =
+      `${done.width}×${done.height} (${megapixels(done.width * done.height)})`;
+    $('steps').textContent = done.steps;
+    $('details').textContent = `${duration(done.seconds)} on ${done.device}`;
+    outcome.textContent = [
+      'Not saved yet.',
+      ...(done.no_replace ? [`The original cannot be replaced: ${done.no_replace}.`] : []),
+      ...done.notes,
+    ].join('\n');
+    $('results').hidden = false;
+    $('results').scrollIntoView({ behavior: 'smooth' });
   });
-  quick.addEventListener('click', () => run(QUICK));
-  slow.addEventListener('click', () => run(SLOW));
-  quick.disabled = slow.disabled = false;
-  show();
 }
 
-start().catch((error) => {
-  $('device').textContent = `Could not start: ${error}`;
+enhance.addEventListener('click', () => step('enhance'));
+repeat.addEventListener('click', () => step('repeat'));
+decimate.addEventListener('click', () => step('decimate'));
+apply.addEventListener('click', () => step('apply'));
+
+cancel.addEventListener('click', () => {
+  activity.textContent = 'Cancelling…';
+  invoke('cancel');
 });
+
+save.addEventListener('click', () =>
+  work(async () => {
+    outcome.textContent = 'Saving…';
+    try {
+      const path = await invoke<string>('save', { edits: finished.editor.edits });
+      state.saved = true;
+      outcome.textContent = `Saved a copy:\n${path.replace('/storage/emulated/0/', '')}`;
+    } catch (error) {
+      outcome.textContent = 'Not saved yet.';
+      throw error;
+    }
+  }),
+);
+
+replace.addEventListener('click', () => {
+  confirmation.returnValue = '';
+  confirmation.showModal();
+});
+
+confirmation.addEventListener('close', () => {
+  if (confirmation.returnValue !== 'replace') return;
+  work(async () => {
+    await invoke('replace', { edits: finished.editor.edits });
+    state.replaced = true;
+    outcome.textContent = 'The original now holds this result.';
+  });
+});
+
+listen<string>('starting', ({ payload }) => {
+  device = payload;
+  started = performance.now();
+  activity.textContent = `Working on ${device}…`;
+});
+
+listen<[number, number]>('progress', ({ payload: [done, total] }) => {
+  bar.style.width = `${(done / total) * 100}%`;
+  const left = ((performance.now() - started) / 1000 / done) * (total - done);
+  activity.textContent = `${Math.floor((done / total) * 100)}% · ${duration(left)} left · ${device}`;
+});
+
+const sky = $<HTMLCanvasElement>('stars');
+drawStars(sky);
+let width = window.innerWidth;
+window.addEventListener('resize', () => {
+  if (window.innerWidth !== width) {
+    width = window.innerWidth;
+    drawStars(sky);
+  }
+});
+render();

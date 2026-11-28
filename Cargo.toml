@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core/ncnn", "core/engine", "client/app"]
+members = ["core/ncnn", "core/engine", "core/cli", "client/app"]
 exclude = ["spike"]
 
 [workspace.package]
@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 eyerobot-ncnn = { path = "core/ncnn" }
 eyerobot-engine = { path = "core/engine" }
+eyerobot-cli = { path = "core/cli" }
 
 [profile.release]
 lto = "thin"

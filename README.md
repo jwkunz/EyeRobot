@@ -4,9 +4,19 @@ Enhance images and video on your own device with
 [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN). A desktop app for Ubuntu
 26.04, an Android app, and a command-line tool. Nothing is uploaded.
 
-**Status: early development (0.0.1).** The app so far is a platform test: it runs
-the bundled models on a generated picture and reports how fast the device is. It
-cannot yet open your own images.
+**Status: working prototype (0.0.1).** Pictures only; video is planned.
+
+- Enhance PNG, JPEG and WebP pictures 2×, 3× or 4× with four Real-ESRGAN models.
+- Repeat or decimate (halve) the result, keeping every step lossless.
+- Adjust before and after: crop, rotate, light and color, filters, sharpening and
+  noise reduction.
+- Zoom, compare, save a copy or replace the original. Location data is removed.
+
+The desktop AppImage also works as a command:
+
+```bash
+./eyerobot-0.0.1-x86_64.AppImage enhance photo.jpg      # see --help
+```
 
 ## Documentation
 
@@ -23,7 +33,7 @@ cannot yet open your own images.
 ```
 VERSION     the one place the project version lives
 client/     web/ (TypeScript UI) and app/ (Tauri shell, desktop and Android)
-core/       ncnn/ (inference) and engine/ (models, tiling)
+core/       ncnn/ (inference), engine/ (files, editing, enhancing) and cli/
 models/     checksums of the model files
 scripts/    dependencies, signing and versioning
 docs/       developer reference
@@ -43,7 +53,7 @@ cd client/web && npm ci
 **Engine tests** need no GPU:
 
 ```bash
-cargo test --release -p eyerobot-engine
+cargo test --release --workspace
 cargo run --release -p eyerobot-engine --example bench    # time one model
 ```
 

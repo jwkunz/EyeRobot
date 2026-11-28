@@ -20,6 +20,13 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 eyerobot-engine.workspace = true
 base64 = "0.22"
-png = "0.18"
 serde = { version = "1", features = ["derive"] }
-tauri = { version = "2", features = [] }
+# Held at 2.12: the dialog plugin does not yet work with 2.13.
+tauri = { version = "~2.12", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+
+# The desktop program also answers to the `eyerobot` commands (CLI-3).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+eyerobot-cli.workspace = true
+tempfile = "3"

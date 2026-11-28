@@ -15,7 +15,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => readFileSync(join(root, p), 'utf8');
 const write = (p, text) => writeFileSync(join(root, p), text);
 const SEMVER = /^\d+\.\d+\.\d+$/;
-const CRATES = ['eyerobot-app', 'eyerobot-engine', 'eyerobot-ncnn'];
+const CRATES = ['eyerobot-app', 'eyerobot-cli', 'eyerobot-engine', 'eyerobot-ncnn'];
 
 // Every place a copy of the version is kept: a file, and a pattern whose first
 // group is the text before the version number and whose second is the number.

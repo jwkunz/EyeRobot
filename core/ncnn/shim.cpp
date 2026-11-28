@@ -25,6 +25,9 @@ int er_gpu_type(int i) { return ncnn::get_gpu_info(i).type(); }
 
 int er_default_gpu() { return ncnn::get_default_gpu_index(); }
 
+// Free memory the driver reports for this device, in MiB.
+uint32_t er_gpu_heap_budget(int i) { return ncnn::get_gpu_device(i)->get_heap_budget(); }
+
 // Physical cores, counting only the fast ones on big.LITTLE processors.
 int er_cpu_threads() { return ncnn::get_physical_big_cpu_count(); }
 

@@ -19,3 +19,7 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# The app's own Kotlin is called from Rust by name, which the shrinker cannot see.
+-keep class io.github.jwkunz.eyerobot.MediaPlugin { *; }
+-keep class io.github.jwkunz.eyerobot.TargetArgs { *; }
+-keep class io.github.jwkunz.eyerobot.ReplaceArgs { *; }

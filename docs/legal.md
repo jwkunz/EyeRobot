@@ -19,6 +19,7 @@ Planned. Complete this list, and ship each license text, before a release.
 | [ncnn](https://github.com/Tencent/ncnn) | Inference | BSD-3-Clause, with third-party parts listed in its license |
 | glslang | Shader compiler used by ncnn | Several permissive licenses |
 | WebKitGTK and GTK, packed into the AppImage | Desktop window and web view | Mainly LGPL |
+| [Orbitron](https://github.com/theleagueof/orbitron) typeface, bundled | Headings | SIL Open Font License 1.1 |
 | Tauri and Rust crates | App framework | Mostly MIT / Apache-2.0 |
 | FFmpeg (0.2) | Desktop video | LGPL-2.1-or-later when built without GPL parts |
 

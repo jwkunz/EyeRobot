@@ -17,6 +17,7 @@ extern "C" {
     fn er_gpu_name(i: c_int) -> *const c_char;
     fn er_gpu_type(i: c_int) -> c_int;
     fn er_default_gpu() -> c_int;
+    fn er_gpu_heap_budget(i: c_int) -> u32;
     fn er_cpu_threads() -> c_int;
     fn er_load(
         param: *const c_char,
@@ -63,6 +64,13 @@ pub struct Gpu {
     pub name: String,
     /// The driver ncnn would pick on its own.
     pub is_default: bool,
+}
+
+/// Memory, in MiB, that the driver says this device has free.
+pub fn gpu_memory_mib(index: i32) -> Option<u32> {
+    gpus().iter().find(|g| g.index == index)?;
+    // SAFETY: the index belongs to an existing device.
+    Some(on_inference_thread(|| unsafe { er_gpu_heap_budget(index) }))
 }
 
 /// Hardware Vulkan devices. Software renderers such as llvmpipe are left out:

@@ -79,7 +79,7 @@ are out of scope.
 | IO-10 | Always remove location data from results, wherever it is stored (EXIF, XMP). Originals are not changed | I |
 | IO-5 | Keep the ICC color profile | P |
 | IO-6 | Keep transparency | P |
-| IO-7 | Never overwrite the original | I |
+| IO-7 | Never overwrite the original unless the user chooses "Replace original" and confirms. Check that it still holds the chosen picture, and write nothing otherwise | I (check: P) |
 | IO-8 | Say before starting when a size exceeds the chosen format's limit (WebP: 16383 pixels per side) and offer PNG | P |
 
 ### Features
@@ -94,6 +94,19 @@ are out of scope.
 | F-6 | Show an estimated time before a run and remaining time during it | P |
 | F-7 | Android: image batches continue in the background with a notification | P |
 | F-8 | Android: save results to `Pictures/EyeRobot` without broad storage permission | P |
+| F-9 | Save a copy in one step; saving is never automatic | I (not automatic: P) |
+| F-10 | Tap a picture to see it full screen, with zoom and pan | I |
+| F-11 | "Repeat" enhances the latest result again; "Decimate" halves its width and height. They can be combined freely | I (halving: P) |
+| F-12 | Steps are kept losslessly; conversion to the original's format happens only when saving | P |
+| F-13 | Show the net scale after repeated steps, with the result's size and the steps taken. Cropping does not change the net scale | I (crop rule: P) |
+| F-14 | No step may make more than 300 megapixels, and Decimate works at any size | I (limit: P) |
+| ED-1 | The same adjustment tools before enhancing and after it, with a live preview that does not alter files until saved | I |
+| ED-2 | Rotate, mirror, flip, crop; exposure, contrast, saturation, warmth; sharpen and noise reduction | I |
+| ED-3 | Common filters, with adjustable strength: black and white, noir, sepia, vintage, vivid, fade, warm, cool, vignette | I (selection: P) |
+| ED-4 | Edits to a result are included when saving; "Apply" makes them part of it, so that Repeat and Decimate include them | I |
+| ED-5 | Press and hold a picture to compare it without the edits | I |
+| ED-6 | Later: highlights, shadows, tint, blur, straighten and auto levels | I (later) |
+| UI-1 | A futuristic, space-like theme | I |
 
 ### Processing
 
@@ -106,7 +119,7 @@ are out of scope.
 | E-3 | Choose tile size automatically from available memory; retry smaller after a GPU memory failure | P |
 | E-4 | If a GPU driver crashes the app, use the CPU for that device on the next start | P |
 | E-5 | A 12-megapixel photo at 4× completes on a mid-range phone without running out of memory | P |
-| E-6 | Output matches upstream `realesrgan-ncnn-vulkan` at 50 dB PSNR or better on reference images | P |
+| E-6 | Output matches upstream `realesrgan-ncnn-vulkan` on reference images: 50 dB PSNR or better on desktop, 40 dB on phones, which trade precision for speed | P |
 | E-7 | Cancel takes effect within one tile | P |
 
 ### Command line

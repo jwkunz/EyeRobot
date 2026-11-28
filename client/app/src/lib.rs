@@ -1,130 +1,612 @@
-//! The Tauri shell. M0 scope: report the device and time the bundled models.
-use std::{collections::HashMap, fs, path::PathBuf, sync::Mutex};
+//! The Tauri shell: picks a picture, runs the engine and, when asked, saves the
+//! result or puts it in place of the original. A first prototype.
+mod media;
 
-use base64::Engine as _;
-use eyerobot_engine::{bench, cpu_threads, gpus, models, Device, Rgb};
-use serde::Serialize;
+use std::{
+    fs,
+    io::ErrorKind,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc, Mutex, MutexGuard, TryLockError,
+    },
+};
+
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use eyerobot_engine::{
+    bench, cpu_threads, decode,
+    device::State as Devices,
+    edit::{self, Edits},
+    encode::{self, Extras, Format},
+    gpus,
+    job::{self, Event, Settings},
+    models::{self, Choice},
+    rows::{Buffer, Thumbnail},
+    Device, Rgb,
+};
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::{DialogExt, FilePath, PickerMode};
+use tauri_plugin_fs::FsExt;
+
+/// The longer side of the picture shown for a result. Larger results are
+/// shrunk for the screen; the saved file is always full size.
+const PREVIEW_SIDE: usize = 4096;
+/// The longer side of the copy that is redrawn while sliders move.
+const EDIT_SIDE: usize = 1280;
+/// The largest result a step may make. A 12-megapixel photo at 4× is 192
+/// million; beyond this a step takes very long and a phone struggles.
+const MAX_RESULT_PIXELS: u64 = 300_000_000;
+
+/// A picture to preview edits on, in two sizes.
+struct Base {
+    /// For zooming in.
+    large: Thumbnail,
+    /// For live editing.
+    small: Thumbnail,
+}
+
+impl Base {
+    fn new(large: Thumbnail) -> Result<Arc<Base>, String> {
+        let small =
+            edit::preview(&large, &Edits::default(), EDIT_SIDE).map_err(|e| e.to_string())?;
+        Ok(Arc::new(Base { large, small }))
+    }
+}
+
+/// A picture the user chose.
+struct Source {
+    file: FilePath,
+    /// With an extension that matches the contents.
+    name: String,
+    bytes: Vec<u8>,
+}
+
+/// The latest result, waiting in the app's cache. Further steps start from it,
+/// and it can be saved. It is kept as PNG, so repeating loses nothing; it is
+/// converted to the original's format only when saved.
+#[derive(Clone)]
+struct Ready {
+    working: PathBuf,
+    /// Where the chosen picture came from, and a copy of what it holds.
+    source: FilePath,
+    original: PathBuf,
+    /// The chosen picture's name without extension, and its format.
+    stem: String,
+    format: Format,
+    width: usize,
+    height: usize,
+    /// What has been done to it, such as "4×" or "½".
+    steps: Vec<String>,
+    /// How many times longer each side has become through those steps. Cropping
+    /// does not count: it removes picture without changing its scale.
+    net_scale: f64,
+}
 
 #[derive(Default)]
-struct Bench {
-    /// Held for the length of a run: one job at a time. Keeps the CPU picture
-    /// of each model, to compare the GPU's with.
-    cpu_outputs: Mutex<HashMap<String, Rgb>>,
+struct Jobs {
+    /// Held while anything reads or writes the pictures: one thing at a time.
+    busy: Mutex<()>,
+    cancel: AtomicBool,
+    /// Numbers each step's folder.
+    count: AtomicUsize,
+    picked: Mutex<Option<Source>>,
+    ready: Mutex<Option<Ready>>,
+    /// The chosen picture and the latest result, for previewing edits.
+    before: Mutex<Option<Arc<Base>>>,
+    after: Mutex<Option<Arc<Base>>>,
+}
+
+#[derive(Deserialize)]
+struct Request {
+    model: String,
+    scale: usize,
+    denoise: f32,
+    /// Adjustments made before enhancing.
+    #[serde(default)]
+    edits: Edits,
 }
 
 #[derive(Serialize)]
-struct SystemInfo {
-    version: &'static str,
-    os: &'static str,
-    arch: &'static str,
-    cpu_threads: usize,
-    gpus: Vec<String>,
-    crashed: Option<String>,
+struct Finished {
+    width: usize,
+    height: usize,
+    device: String,
+    seconds: f64,
+    /// The result as a data URL.
+    preview: String,
+    /// Everything done since the chosen picture, such as "4× → ½".
+    steps: String,
+    /// Why the original cannot be replaced, if it cannot.
+    no_replace: Option<String>,
+    net_scale: f64,
+    /// The largest result a further step may make.
+    max_pixels: u64,
+    can_decimate: bool,
+    notes: Vec<String>,
 }
 
 #[derive(Serialize)]
-struct BenchResult {
-    load_seconds: f64,
-    run_seconds: f64,
-    megapixels_per_second: f64,
-    gpu_vs_cpu_db: Option<f64>,
-    before: String,
-    after: String,
+struct Picked {
+    name: String,
+    /// The picture as a data URL, to show it.
+    preview: String,
 }
 
-/// Exists only while a GPU run is in progress. Finding it at start-up means the
-/// driver took the app down with it (requirement E-4).
-fn marker(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("gpu-run"))
-}
-
-fn data_url(image: &Rgb) -> Result<String, String> {
-    let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, image.width as u32, image.height as u32);
-    encoder.set_color(png::ColorType::Rgb);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder
-        .write_header()
-        .and_then(|mut writer| writer.write_image_data(&image.data))
-        .map_err(|e| e.to_string())?;
-    let text = base64::engine::general_purpose::STANDARD.encode(bytes);
-    Ok(format!("data:image/png;base64,{text}"))
-}
-
-#[tauri::command(async)]
-fn system_info(app: AppHandle) -> SystemInfo {
-    let crashed = marker(&app).ok().and_then(|path| {
-        let model = fs::read_to_string(&path).ok()?;
-        let _ = fs::remove_file(path);
-        Some(model)
-    });
-    SystemInfo {
-        version: env!("CARGO_PKG_VERSION"),
-        os: std::env::consts::OS,
-        arch: std::env::consts::ARCH,
-        cpu_threads: cpu_threads(),
-        gpus: gpus().into_iter().map(|g| g.name).collect(),
-        crashed,
+/// The kind of picture, judged by its first bytes: (MIME subtype, extension).
+fn kind(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
+    if bytes.starts_with(b"\x89PNG") {
+        Some(("png", "png"))
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some(("jpeg", "jpg"))
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        Some(("webp", "webp"))
+    } else {
+        None
     }
 }
 
-fn measure(app: &AppHandle, model: &str, device: &str) -> Result<BenchResult, String> {
-    let info = models::find(model).ok_or_else(|| format!("unknown model {model}"))?;
-    let target = match device {
-        "cpu" => Device::Cpu,
-        "gpu" => {
-            let found = gpus();
-            let gpu = found.iter().find(|g| g.is_default).or(found.first());
-            Device::Gpu(gpu.ok_or("no usable GPU")?.index)
+/// A file name for the picked picture, without an extension. Android hands over
+/// an address rather than a name, whose last number or word will do.
+fn stem(file: &FilePath) -> String {
+    let text = match file {
+        FilePath::Path(path) => path
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+        FilePath::Url(url) => {
+            let last = url.path().rsplit('/').next().unwrap_or_default();
+            // "image%3A12345" means "image:12345".
+            let last = last.rsplit("%3A").next().unwrap_or_default();
+            Path::new(last)
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
         }
-        other => return Err(format!("unknown device {other}")),
     };
-
-    let state: State<Bench> = app.state();
-    let mut cpu_outputs = state
-        .cpu_outputs
-        .try_lock()
-        .map_err(|_| "another test is running")?;
-
-    let marker = marker(app)?;
-    if target != Device::Cpu {
-        fs::write(&marker, model).map_err(|e| e.to_string())?;
+    let clean: String = text
+        .chars()
+        .map(|c| if c == '/' || c == '%' { '-' } else { c })
+        .collect();
+    let clean = job::short_stem(&clean).to_owned();
+    if clean.is_empty() {
+        "picture".into()
+    } else {
+        clean
     }
-    let report = bench::run(info, target, cpu_threads(), |done, total| {
-        let _ = app.emit("bench-progress", (done, total));
+}
+
+/// Shows the system's file picker and reads the chosen picture natively. (The
+/// web view on Android can be refused when it reads a picked file itself.)
+fn pick(app: &AppHandle) -> Result<Option<Picked>, String> {
+    let chosen = app
+        .dialog()
+        .file()
+        .add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])
+        .set_picker_mode(PickerMode::Image)
+        .blocking_pick_file();
+    let Some(file) = chosen else {
+        return Ok(None);
+    };
+    let bytes = app
+        .fs()
+        .read(file.clone())
+        .map_err(|e| format!("could not read that picture: {e}"))?;
+    let (_, extension) = kind(&bytes)
+        .ok_or("that is not a PNG, JPEG or WebP picture (HEIC is not supported yet)")?;
+    let name = format!("{}.{extension}", stem(&file));
+    let jobs: State<Jobs> = app.state();
+    // A result belongs to the picture it came from.
+    *jobs.ready.lock().map_err(|e| e.to_string())? = None;
+    let _ = fs::remove_dir_all(work_dir(app)?);
+    // Decode it now: the preview then shows exactly what will be edited.
+    let folder = work_dir(app)?.join("original");
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let copy = folder.join(&name);
+    fs::write(&copy, &bytes).map_err(|e| e.to_string())?;
+    let picture = decode::load(&copy).map_err(|e| e.to_string())?;
+    let base = Base::new(picture.thumbnail(PREVIEW_SIDE).map_err(|e| e.to_string())?)?;
+    let preview = show(&base.small)?;
+    *jobs.before.lock().map_err(|e| e.to_string())? = Some(base);
+    *jobs.after.lock().map_err(|e| e.to_string())? = None;
+    *jobs.picked.lock().map_err(|e| e.to_string())? = Some(Source {
+        file,
+        name: name.clone(),
+        bytes,
     });
-    if target != Device::Cpu {
-        let _ = fs::remove_file(&marker);
-    }
-    let report = report.map_err(|e| e.to_string())?;
-
-    let result = BenchResult {
-        load_seconds: report.load_seconds,
-        run_seconds: report.run_seconds,
-        megapixels_per_second: report.megapixels_per_second(),
-        gpu_vs_cpu_db: match target {
-            Device::Cpu => None,
-            Device::Gpu(_) => cpu_outputs
-                .get(model)
-                .and_then(|cpu| bench::psnr(cpu, &report.output)),
-        },
-        before: data_url(&bench::sample(bench::SIDE))?,
-        after: data_url(&report.output)?,
-    };
-    if target == Device::Cpu {
-        cpu_outputs.insert(model.to_owned(), report.output);
-    }
-    Ok(result)
+    Ok(Some(Picked { name, preview }))
 }
 
 #[tauri::command]
-async fn benchmark(app: AppHandle, model: String, device: String) -> Result<BenchResult, String> {
-    tauri::async_runtime::spawn_blocking(move || measure(&app, &model, &device))
+async fn choose(app: AppHandle) -> Result<Option<Picked>, String> {
+    tauri::async_runtime::spawn_blocking(move || pick(&app))
         .await
         .map_err(|e| e.to_string())?
+}
+
+fn results_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    // Tauri's picture folder on Android is private to the app; the gallery
+    // shows this one. Android 11 and newer let an app add pictures to it.
+    let pictures = if cfg!(target_os = "android") {
+        PathBuf::from("/storage/emulated/0/Pictures")
+    } else {
+        app.path().picture_dir().map_err(|e| e.to_string())?
+    };
+    Ok(pictures.join("EyeRobot"))
+}
+
+/// Copies `from` into `dir` under its own name, or a numbered one if taken.
+fn copy_as_new(from: &Path, dir: &Path) -> Result<PathBuf, String> {
+    fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let part = |s: Option<&std::ffi::OsStr>| s.unwrap_or_default().to_string_lossy().into_owned();
+    let (stem, extension) = (part(from.file_stem()), part(from.extension()));
+    for number in 1..1000 {
+        let suffix = if number == 1 {
+            String::new()
+        } else {
+            format!("-{number}")
+        };
+        let to = dir.join(format!("{stem}{suffix}.{extension}"));
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&to)
+        {
+            Ok(mut file) => {
+                let copied =
+                    fs::File::open(from).and_then(|mut f| std::io::copy(&mut f, &mut file));
+                return match copied {
+                    Ok(_) => Ok(to),
+                    Err(e) => {
+                        let _ = fs::remove_file(&to);
+                        Err(format!("{}: {e}", to.display()))
+                    }
+                };
+            }
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(format!("{}: {e}", to.display())),
+        }
+    }
+    Err(format!("{} is full of copies of {stem}", dir.display()))
+}
+
+fn show(preview: &Thumbnail) -> Result<String, String> {
+    let (format, mime) = if preview.channels == 4 {
+        (Format::Png, "png")
+    } else {
+        (Format::Jpeg, "jpeg")
+    };
+    let mut rows = Buffer::new(
+        preview.width,
+        preview.height,
+        preview.channels,
+        preview.data.clone(),
+    );
+    let mut bytes = Vec::new();
+    let extras = Extras {
+        exif: None,
+        icc: None,
+    };
+    encode::write(&mut rows, format, 92, extras, &mut bytes).map_err(|e| e.to_string())?;
+    Ok(format!("data:image/{mime};base64,{}", BASE64.encode(bytes)))
+}
+
+/// The app's folder for pictures in progress.
+fn work_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    Ok(cache.join("job"))
+}
+
+/// The format a result is saved in: the original's, unless that cannot hold it.
+fn final_format(ready: &Ready, edits: &Edits) -> Format {
+    let (width, height) = edits.size(ready.width, ready.height);
+    match job::format_problem(ready.format, width, height) {
+        None => ready.format,
+        Some(_) => Format::Png,
+    }
+}
+
+fn replace_problem(app: &AppHandle, ready: &Ready, edits: &Edits) -> Option<String> {
+    if final_format(ready, edits) != ready.format {
+        return Some(format!(
+            "the result is too big to save as {}",
+            ready.format.extension().to_uppercase()
+        ));
+    }
+    media::replace_problem(app, &ready.source)
+}
+
+/// Takes the "one thing at a time" lock, or says that something is running. A
+/// step that crashed while holding it does not block the ones after.
+fn claim(jobs: &Jobs) -> Result<MutexGuard<'_, ()>, String> {
+    match jobs.busy.try_lock() {
+        Ok(guard) => Ok(guard),
+        Err(TryLockError::Poisoned(crashed)) => Ok(crashed.into_inner()),
+        Err(TryLockError::WouldBlock) => Err("still working".into()),
+    }
+}
+
+enum Step {
+    /// Enhance the chosen picture, starting afresh.
+    Enhance(Request),
+    /// Enhance the latest result again.
+    Repeat(Request),
+    /// Halve the latest result's width and height.
+    Decimate,
+    /// Make the edits on the latest result permanent.
+    Apply(Edits),
+}
+
+/// Where a chain of steps begins: the chosen picture, copied into the cache.
+fn begin(app: &AppHandle, jobs: &Jobs) -> Result<Ready, String> {
+    let picked = jobs.picked.lock().map_err(|e| e.to_string())?;
+    let picked = picked.as_ref().ok_or("choose a picture first")?;
+    let folder = work_dir(app)?.join("original");
+    let text = |e: std::io::Error| e.to_string();
+    fs::create_dir_all(&folder).map_err(text)?;
+    let original = folder.join(&picked.name);
+    fs::write(&original, &picked.bytes).map_err(text)?;
+    let format = Format::from_path(&original).ok_or("unknown kind of picture")?;
+    Ok(Ready {
+        working: original.clone(),
+        source: picked.file.clone(),
+        stem: job::short_stem(
+            &Path::new(&picked.name)
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy(),
+        )
+        .to_owned(),
+        original,
+        format,
+        width: 0,
+        height: 0,
+        steps: Vec::new(),
+        net_scale: 1.0,
+    })
+}
+
+/// Runs one step. If it fails or is cancelled, the latest result stays.
+fn run_step(app: &AppHandle, step: Step) -> Result<Finished, String> {
+    let jobs: State<Jobs> = app.state();
+    let _busy = claim(&jobs)?;
+    jobs.cancel.store(false, Ordering::Relaxed);
+
+    let previous = jobs.ready.lock().map_err(|e| e.to_string())?.clone();
+    let mut ready = match &step {
+        Step::Enhance(_) => begin(app, &jobs)?,
+        _ => previous.clone().ok_or("there is no result yet")?,
+    };
+    let input = ready.working.clone();
+    let number = jobs.count.fetch_add(1, Ordering::Relaxed);
+    let folder = work_dir(app)?.join(format!("step-{number}"));
+
+    let mut notes = Vec::new();
+    let mut labels = Vec::new();
+    let outcome = match &step {
+        Step::Enhance(request) | Step::Repeat(request) => {
+            // Repeating works on the result as it is: edits before enhancing
+            // have been applied already, and edits after it are not yet part of
+            // the picture.
+            let edits = match &step {
+                Step::Enhance(request) => request.edits.clone(),
+                _ => Edits::default(),
+            };
+            if !edits.is_none() {
+                labels.push("edit".to_owned());
+            }
+            labels.push(format!("{}×", request.scale));
+            let settings = Settings {
+                edits,
+                max_result_pixels: Some(MAX_RESULT_PIXELS),
+                choice: Choice::from_id(&request.model).ok_or("unknown model")?,
+                scale: request.scale,
+                denoise: request.denoise,
+                format: Some(Format::Png),
+                out_dir: Some(folder.clone()),
+                preview: Some(PREVIEW_SIDE),
+                ..Settings::default()
+            };
+            let mut devices = app
+                .path()
+                .app_data_dir()
+                .map_or_else(|_| Devices::in_memory(), |dir| Devices::open(&dir));
+            job::enhance_file(
+                &input,
+                &settings,
+                &mut devices,
+                &jobs.cancel,
+                &mut |event| match event {
+                    Event::Warning(note) => notes.push(note.to_owned()),
+                    Event::Starting { device, .. } => {
+                        let _ = app.emit("starting", device);
+                    }
+                    Event::Progress { done, total } => {
+                        let _ = app.emit("progress", (done, total));
+                    }
+                },
+            )
+        }
+        Step::Decimate => {
+            labels.push("½".to_owned());
+            job::shrink_file(&input, 2, &folder, Some(PREVIEW_SIDE))
+        }
+        Step::Apply(edits) => {
+            labels.push("edit".to_owned());
+            job::apply_file(&input, edits, &folder, Some(PREVIEW_SIDE))
+        }
+    };
+    let outcome = match outcome {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            let _ = fs::remove_dir_all(&folder);
+            return Err(error.to_string());
+        }
+    };
+    let base = Base::new(outcome.preview.ok_or("no preview was made")?)?;
+    let preview = show(&base.large)?;
+
+    ready.working = outcome.output;
+    (ready.width, ready.height) = (outcome.width, outcome.height);
+    ready.steps.append(&mut labels);
+    ready.net_scale *= match &step {
+        Step::Enhance(request) | Step::Repeat(request) => request.scale as f64,
+        Step::Decimate => 0.5,
+        Step::Apply(_) => 1.0,
+    };
+    if final_format(&ready, &Edits::default()) != ready.format {
+        notes.push(format!(
+            "Too big for {}, so it will be saved as PNG.",
+            ready.format.extension().to_uppercase()
+        ));
+    }
+    let finished = Finished {
+        width: ready.width,
+        height: ready.height,
+        device: outcome.device,
+        seconds: outcome.seconds,
+        preview,
+        steps: ready.steps.join(" → "),
+        no_replace: replace_problem(app, &ready, &Edits::default()),
+        net_scale: ready.net_scale,
+        max_pixels: MAX_RESULT_PIXELS,
+        can_decimate: ready.width.min(ready.height) >= 2,
+        notes,
+    };
+    *jobs.ready.lock().map_err(|e| e.to_string())? = Some(ready);
+    *jobs.after.lock().map_err(|e| e.to_string())? = Some(base);
+    // The step before is no longer needed.
+    if let Some(old) = previous.and_then(|p| p.working.parent().map(Path::to_owned)) {
+        let _ = fs::remove_dir_all(old);
+    }
+    Ok(finished)
+}
+
+/// Converts the latest result, with `edits`, to the format it is saved in.
+fn export(app: &AppHandle, ready: &Ready, edits: &Edits) -> Result<PathBuf, String> {
+    let folder = work_dir(app)?.join("export");
+    let _ = fs::remove_dir_all(&folder);
+    let text = |e: std::io::Error| e.to_string();
+    fs::create_dir_all(&folder).map_err(text)?;
+    let format = final_format(ready, edits);
+    let path = folder.join(format!("{}-eyerobot.{}", ready.stem, format.extension()));
+    let mut file = fs::File::create(&path).map_err(text)?;
+    encode::convert(
+        &ready.working,
+        edits,
+        format,
+        encode::default_quality(format),
+        &mut file,
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+/// Puts a copy of the result in the pictures folder and says where.
+fn save_copy(app: &AppHandle, edits: &Edits) -> Result<String, String> {
+    let jobs: State<Jobs> = app.state();
+    let _busy = claim(&jobs)?;
+    let ready = jobs.ready.lock().map_err(|e| e.to_string())?.clone();
+    let ready = ready.ok_or("there is no result to save")?;
+    let saved = copy_as_new(&export(app, &ready, edits)?, &results_dir(app)?)?;
+    Ok(saved.display().to_string())
+}
+
+/// Writes the result over the original. The user has confirmed this.
+fn replace_original(app: &AppHandle, edits: &Edits) -> Result<(), String> {
+    let jobs: State<Jobs> = app.state();
+    let _busy = claim(&jobs)?;
+    let ready = jobs.ready.lock().map_err(|e| e.to_string())?.clone();
+    let ready = ready.ok_or("there is no result to save")?;
+    if let Some(why) = replace_problem(app, &ready, edits) {
+        return Err(why);
+    }
+    let result = export(app, &ready, edits)?;
+    media::replace(app, &ready.source, &result, &ready.original)?;
+    // Remember what the original holds now, for further steps.
+    let bytes = fs::read(&result).map_err(|e| e.to_string())?;
+    fs::write(&ready.original, &bytes).map_err(|e| e.to_string())?;
+    if let Some(picked) = jobs.picked.lock().map_err(|e| e.to_string())?.as_mut() {
+        picked.bytes = bytes;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn save(app: AppHandle, edits: Edits) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || save_copy(&app, &edits))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn replace(app: AppHandle, edits: Edits) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || replace_original(&app, &edits))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// The picture at one stage with `edits` applied, for the screen. `large` asks
+/// for the size used when zooming.
+fn render(app: &AppHandle, stage: &str, edits: &Edits, large: bool) -> Result<String, String> {
+    let jobs: State<Jobs> = app.state();
+    let slot = match stage {
+        "before" => &jobs.before,
+        _ => &jobs.after,
+    };
+    let base = slot.lock().map_err(|e| e.to_string())?.clone();
+    let base = base.ok_or("there is no picture to edit")?;
+    let (picture, limit) = if large {
+        (&base.large, PREVIEW_SIDE)
+    } else {
+        (&base.small, EDIT_SIDE)
+    };
+    show(&edit::preview(picture, edits, limit).map_err(|e| e.to_string())?)
+}
+
+#[tauri::command]
+async fn preview(
+    app: AppHandle,
+    stage: String,
+    edits: Edits,
+    large: bool,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || render(&app, &stage, &edits, large))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+async fn step(app: AppHandle, step: Step) -> Result<Finished, String> {
+    tauri::async_runtime::spawn_blocking(move || run_step(&app, step))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn enhance(app: AppHandle, request: Request) -> Result<Finished, String> {
+    step(app, Step::Enhance(request)).await
+}
+
+#[tauri::command]
+async fn repeat(app: AppHandle, request: Request) -> Result<Finished, String> {
+    step(app, Step::Repeat(request)).await
+}
+
+#[tauri::command]
+async fn decimate(app: AppHandle) -> Result<Finished, String> {
+    step(app, Step::Decimate).await
+}
+
+#[tauri::command]
+async fn apply(app: AppHandle, edits: Edits) -> Result<Finished, String> {
+    step(app, Step::Apply(edits)).await
+}
+
+#[tauri::command]
+fn cancel(jobs: State<Jobs>) {
+    jobs.cancel.store(true, Ordering::Relaxed);
 }
 
 /// Runs the default model on the CPU and, if there is one, the GPU, without
@@ -171,8 +653,13 @@ pub fn self_test() -> bool {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(Bench::default())
-        .invoke_handler(tauri::generate_handler![system_info, benchmark])
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(media::init())
+        .manage(Jobs::default())
+        .invoke_handler(tauri::generate_handler![
+            choose, enhance, repeat, decimate, apply, preview, cancel, save, replace
+        ])
         .run(tauri::generate_context!())
         .expect("EyeRobot could not start");
 }

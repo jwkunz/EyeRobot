@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let repeat: u64 = var("REPEAT").unwrap_or(1);
     let pause = std::time::Duration::from_millis(var("PAUSE_MS").unwrap_or(0));
     let new_thread = var("NEW_THREAD") == Some(1u64);
-    let once = || -> Result<(), eyerobot_engine::Error> {
+    let once = || -> eyerobot_engine::Result<()> {
         let started = Instant::now();
         let mut loaded = model.load(device, threads)?;
         println!("loaded in {:.2} s", started.elapsed().as_secs_f64());

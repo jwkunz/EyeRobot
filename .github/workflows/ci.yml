@@ -71,8 +71,8 @@ jobs:
           npm run build
       - name: Format
         run: cargo fmt --all --check
-      - name: Test the engine
-        run: cargo test --release --locked -p eyerobot-engine -p eyerobot-ncnn
+      - name: Test
+        run: cargo test --release --locked --workspace
       - name: Clippy
         run: cargo clippy --release --locked --workspace --all-targets -- -D warnings
       - name: Build the AppImage

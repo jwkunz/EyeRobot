@@ -1,6 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Theme.eyerobot_app" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+        <!-- The color of deep space, behind the web view while it loads. -->
+        <item name="android:windowBackground">@color/space</item>
     </style>
 </resources>

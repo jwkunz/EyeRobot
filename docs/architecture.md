@@ -1,7 +1,7 @@
 # Architecture
 
-**Status: partly built.** M0 has the ncnn layer, tiling, bundled models and the
-build for the app. The rest is proposed. Requirement IDs refer to
+**Status: partly built.** The engine, command and a prototype app exist. Video,
+sharing and background work are proposed. Requirement IDs refer to
 [requirements.md](requirements.md).
 
 ## Overview
@@ -34,9 +34,9 @@ client/
 core/
   ncnn/                   build script, C++ shim, safe bindings
   engine/                 everything between a decoded picture and a finished one
-  cli/                    the eyerobot command *
+  cli/                    the eyerobot command
 models/                 manifest of model files and checksums
-scripts/                fetch_deps.py, convert_srvgg.py, setup_signing.py, version.mjs
+scripts/                dependencies, model conversion, test references, signing, versions
 spike/                  the feasibility spike, kept for reference
 book/                   The EyeRobot Book (mdBook) *
 docs/                   developer reference; build_notes/ *
