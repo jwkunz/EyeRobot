@@ -60,6 +60,8 @@ struct Source {
     /// With an extension that matches the contents.
     name: String,
     bytes: Vec<u8>,
+    /// Width and height, the right way up.
+    size: (usize, usize),
 }
 
 /// The latest result, waiting in the app's cache. Further steps start from it,
@@ -210,6 +212,7 @@ fn pick(app: &AppHandle) -> Result<Option<Picked>, String> {
     let copy = folder.join(&name);
     fs::write(&copy, &bytes).map_err(|e| e.to_string())?;
     let picture = decode::load(&copy).map_err(|e| e.to_string())?;
+    let size = (picture.rgb.width, picture.rgb.height);
     let base = Base::new(picture.thumbnail(PREVIEW_SIDE).map_err(|e| e.to_string())?)?;
     let preview = show(&base.small)?;
     *jobs.before.lock().map_err(|e| e.to_string())? = Some(base);
@@ -219,6 +222,7 @@ fn pick(app: &AppHandle) -> Result<Option<Picked>, String> {
         file,
         name: name.clone(),
         bytes,
+        size,
     });
     Ok(Some(Picked { name, preview }))
 }
@@ -372,6 +376,41 @@ fn begin(app: &AppHandle, jobs: &Jobs) -> Result<Ready, String> {
     })
 }
 
+/// Passes news from a running job on to the user interface, keeping warnings.
+fn relay<'a>(app: &'a AppHandle, notes: &'a mut Vec<String>) -> impl FnMut(Event) + 'a {
+    move |event| match event {
+        Event::Warning(note) => notes.push(note.to_owned()),
+        Event::Starting { device, .. } => {
+            let _ = app.emit("starting", device);
+        }
+        Event::Progress { done, total } => {
+            let _ = app.emit("progress", (done, total));
+        }
+    }
+}
+
+/// Where the device choices are remembered.
+fn devices(app: &AppHandle) -> Devices {
+    app.path()
+        .app_data_dir()
+        .map_or_else(|_| Devices::in_memory(), |dir| Devices::open(&dir))
+}
+
+/// The engine's settings for a request. Results are kept as PNG in `folder`.
+fn settings(request: &Request, edits: Edits, folder: PathBuf) -> Result<Settings, String> {
+    Ok(Settings {
+        edits,
+        max_result_pixels: Some(MAX_RESULT_PIXELS),
+        choice: Choice::from_id(&request.model).ok_or("unknown model")?,
+        scale: request.scale,
+        denoise: request.denoise,
+        format: Some(Format::Png),
+        out_dir: Some(folder),
+        preview: Some(PREVIEW_SIDE),
+        ..Settings::default()
+    })
+}
+
 /// Runs one step. If it fails or is cancelled, the latest result stays.
 fn run_step(app: &AppHandle, step: Step) -> Result<Finished, String> {
     let jobs: State<Jobs> = app.state();
@@ -402,35 +441,12 @@ fn run_step(app: &AppHandle, step: Step) -> Result<Finished, String> {
                 labels.push("edit".to_owned());
             }
             labels.push(format!("{}×", request.scale));
-            let settings = Settings {
-                edits,
-                max_result_pixels: Some(MAX_RESULT_PIXELS),
-                choice: Choice::from_id(&request.model).ok_or("unknown model")?,
-                scale: request.scale,
-                denoise: request.denoise,
-                format: Some(Format::Png),
-                out_dir: Some(folder.clone()),
-                preview: Some(PREVIEW_SIDE),
-                ..Settings::default()
-            };
-            let mut devices = app
-                .path()
-                .app_data_dir()
-                .map_or_else(|_| Devices::in_memory(), |dir| Devices::open(&dir));
             job::enhance_file(
                 &input,
-                &settings,
-                &mut devices,
+                &settings(request, edits, folder.clone())?,
+                &mut devices(app),
                 &jobs.cancel,
-                &mut |event| match event {
-                    Event::Warning(note) => notes.push(note.to_owned()),
-                    Event::Starting { device, .. } => {
-                        let _ = app.emit("starting", device);
-                    }
-                    Event::Progress { done, total } => {
-                        let _ = app.emit("progress", (done, total));
-                    }
-                },
+                &mut relay(app, &mut notes),
             )
         }
         Step::Decimate => {
@@ -553,6 +569,8 @@ fn replace_original(app: &AppHandle, edits: &Edits) -> Result<(), String> {
     fs::write(&ready.original, &bytes).map_err(|e| e.to_string())?;
     if let Some(picked) = jobs.picked.lock().map_err(|e| e.to_string())?.as_mut() {
         picked.bytes = bytes;
+        // The result may be a different size from what it replaced.
+        picked.size = edits.size(ready.width, ready.height);
     }
     Ok(())
 }
@@ -628,6 +646,81 @@ fn comparison(app: &AppHandle, edits: &Edits) -> Result<Comparison, String> {
 #[tauri::command]
 async fn compare(app: AppHandle, edits: Edits) -> Result<Comparison, String> {
     tauri::async_runtime::spawn_blocking(move || comparison(&app, &edits))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+struct Spot {
+    /// The picture, with the edits, to choose a part of.
+    picture: String,
+    /// The size of that part, as fractions of the picture's width and height.
+    width: f32,
+    height: f32,
+}
+
+/// What is needed to choose where a quick preview looks.
+fn spot(app: &AppHandle, edits: &Edits) -> Result<Spot, String> {
+    let jobs: State<Jobs> = app.state();
+    let before = jobs.before.lock().map_err(|e| e.to_string())?.clone();
+    let before = before.ok_or("choose a picture first")?;
+    let picture = edit::preview(&before.large, edits, EDIT_SIDE).map_err(|e| e.to_string())?;
+    // The part is measured in pixels of the picture itself, not of this copy.
+    let full = jobs.picked.lock().map_err(|e| e.to_string())?;
+    let (width, height) = full.as_ref().ok_or("choose a picture first")?.size;
+    let (width, height) = edits.size(width, height);
+    let (part_w, part_h) = job::sample_size(width, height);
+    Ok(Spot {
+        picture: show(&picture)?,
+        width: part_w as f32 / width as f32,
+        height: part_h as f32 / height as f32,
+    })
+}
+
+#[tauri::command]
+async fn preview_spot(app: AppHandle, edits: Edits) -> Result<Spot, String> {
+    tauri::async_runtime::spawn_blocking(move || spot(&app, &edits))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+struct Sampled {
+    before: String,
+    after: String,
+    device: String,
+    seconds: f64,
+}
+
+/// Enhances one part of the chosen picture, leaving any result as it is.
+fn run_sample(app: &AppHandle, request: &Request, x: f32, y: f32) -> Result<Sampled, String> {
+    let jobs: State<Jobs> = app.state();
+    let _busy = claim(&jobs)?;
+    jobs.cancel.store(false, Ordering::Relaxed);
+    let input = begin(app, &jobs)?.working;
+    let folder = work_dir(app)?.join("sample");
+    let mut notes = Vec::new();
+    let sample = job::sample(
+        &input,
+        &settings(request, request.edits.clone(), folder.clone())?,
+        (x, y),
+        &mut devices(app),
+        &jobs.cancel,
+        &mut relay(app, &mut notes),
+    );
+    let _ = fs::remove_dir_all(&folder);
+    let sample = sample.map_err(|e| e.to_string())?;
+    Ok(Sampled {
+        before: show(&sample.before)?,
+        after: show(&sample.outcome.preview.ok_or("no preview was made")?)?,
+        device: sample.outcome.device,
+        seconds: sample.outcome.seconds,
+    })
+}
+
+#[tauri::command]
+async fn sample(app: AppHandle, request: Request, x: f32, y: f32) -> Result<Sampled, String> {
+    tauri::async_runtime::spawn_blocking(move || run_sample(&app, &request, x, y))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -712,7 +805,18 @@ pub fn run() {
         .plugin(media::init())
         .manage(Jobs::default())
         .invoke_handler(tauri::generate_handler![
-            choose, enhance, repeat, decimate, apply, preview, compare, cancel, save, replace
+            choose,
+            enhance,
+            repeat,
+            decimate,
+            apply,
+            preview,
+            compare,
+            preview_spot,
+            sample,
+            cancel,
+            save,
+            replace
         ])
         .run(tauri::generate_context!())
         .expect("EyeRobot could not start");

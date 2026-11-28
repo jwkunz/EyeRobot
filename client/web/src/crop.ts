@@ -1,10 +1,12 @@
-// Full-screen choice of the part of a picture to keep.
+// Full-screen choice of a part of a picture: the part to keep, with corners that
+// can be dragged, or the spot to preview, a box of fixed size.
 import type { Crop } from './editor';
 
 const screen = document.getElementById('cropper') as HTMLDivElement;
 const frame = document.getElementById('crop-frame') as HTMLDivElement;
 const image = document.getElementById('crop-image') as HTMLImageElement;
 const box = document.getElementById('crop-box') as HTMLDivElement;
+const use = document.getElementById('crop-use') as HTMLButtonElement;
 
 /** The smallest crop, as a share of each side. */
 const SMALLEST = 0.05;
@@ -13,6 +15,8 @@ const WHOLE: Crop = { x: 0, y: 0, width: 1, height: 1 };
 let area: Crop = { ...WHOLE };
 let finish: ((result: Crop | null | undefined) => void) | null = null;
 let drag: { pointer: number; edge: string; x: number; y: number; from: Crop } | null = null;
+/** Whether a spot is being chosen rather than a crop. */
+let spot = false;
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
 
@@ -23,16 +27,11 @@ function draw() {
   box.style.height = `${area.height * 100}%`;
 }
 
-/**
- * Resolves to the chosen area, to null for the whole picture, or to undefined if
- * cancelled.
- */
-export async function cropPicture(
-  source: string,
-  current: Crop | null,
-): Promise<Crop | null | undefined> {
+async function choose(source: string, from: Crop): Promise<Crop | null | undefined> {
   image.src = source;
-  area = { ...(current ?? { x: 0.08, y: 0.08, width: 0.84, height: 0.84 }) };
+  area = { ...from };
+  screen.classList.toggle('spot', spot);
+  use.textContent = spot ? 'Preview' : 'Use';
   screen.hidden = false;
   document.body.classList.add('viewing');
   history.pushState({ cropper: true }, '');
@@ -41,6 +40,37 @@ export async function cropPicture(
   screen.hidden = true;
   document.body.classList.remove('viewing');
   return result;
+}
+
+/**
+ * Resolves to the chosen area, to null for the whole picture, or to undefined if
+ * cancelled.
+ */
+export function cropPicture(
+  source: string,
+  current: Crop | null,
+): Promise<Crop | null | undefined> {
+  spot = false;
+  return choose(source, current ?? { x: 0.08, y: 0.08, width: 0.84, height: 0.84 });
+}
+
+/**
+ * Lets the user place a box of the given size, as fractions of the picture.
+ * Resolves to the middle of the box, or to undefined if cancelled.
+ */
+export async function chooseSpot(
+  source: string,
+  width: number,
+  height: number,
+): Promise<{ x: number; y: number } | undefined> {
+  spot = true;
+  const chosen = await choose(source, {
+    x: (1 - width) / 2,
+    y: (1 - height) / 2,
+    width,
+    height,
+  });
+  return chosen ? { x: chosen.x + width / 2, y: chosen.y + height / 2 } : undefined;
 }
 
 function close(result: Crop | null | undefined) {
@@ -59,18 +89,29 @@ window.addEventListener('popstate', () => close(undefined));
 document.getElementById('crop-cancel')!.addEventListener('click', () => leave(undefined));
 document.getElementById('crop-whole')!.addEventListener('click', () => leave(null));
 document.getElementById('crop-use')!.addEventListener('click', () => {
-  const whole = area.width > 0.999 && area.height > 0.999;
+  const whole = !spot && area.width > 0.999 && area.height > 0.999;
   leave(whole ? null : { ...area });
 });
 
-box.addEventListener('pointerdown', (event) => {
+frame.addEventListener('pointerdown', (event) => {
   event.preventDefault();
-  box.setPointerCapture(event.pointerId);
-  const edge = (event.target as HTMLElement).dataset.edge ?? 'move';
+  const onBox = box.contains(event.target as Node);
+  // A crop is dragged by its box; a spot can also be put down anywhere.
+  if (!onBox && !spot) return;
+  if (!onBox) {
+    const size = frame.getBoundingClientRect();
+    const at = (event.clientX - size.left) / size.width;
+    const down = (event.clientY - size.top) / size.height;
+    area.x = clamp(at - area.width / 2, 0, 1 - area.width);
+    area.y = clamp(down - area.height / 2, 0, 1 - area.height);
+    draw();
+  }
+  frame.setPointerCapture(event.pointerId);
+  const edge = spot ? 'move' : ((event.target as HTMLElement).dataset.edge ?? 'move');
   drag = { pointer: event.pointerId, edge, x: event.clientX, y: event.clientY, from: { ...area } };
 });
 
-box.addEventListener('pointermove', (event) => {
+frame.addEventListener('pointermove', (event) => {
   if (!drag || drag.pointer !== event.pointerId) return;
   const size = frame.getBoundingClientRect();
   const dx = (event.clientX - drag.x) / size.width;
@@ -100,5 +141,5 @@ box.addEventListener('pointermove', (event) => {
 });
 
 const release = () => (drag = null);
-box.addEventListener('pointerup', release);
-box.addEventListener('pointercancel', release);
+frame.addEventListener('pointerup', release);
+frame.addEventListener('pointercancel', release);

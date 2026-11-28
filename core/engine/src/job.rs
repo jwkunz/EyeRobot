@@ -8,7 +8,8 @@ use std::{
 };
 
 use crate::{
-    cpu_threads, decode,
+    cpu_threads,
+    decode::{self, Picture},
     device::{self, Preference, State},
     edit::{self, Edits},
     encode::{self, Extras, Format},
@@ -143,10 +144,78 @@ pub fn enhance_file(
 ) -> Result<Outcome> {
     settings.check()?;
     let started = Instant::now();
+    let picture = prepare(input, &settings.edits)?;
+    enhance_picture(picture, input, settings, state, cancel, report, started)
+}
+
+/// Reads a picture and applies the edits that come before enhancing.
+fn prepare(input: &Path, edits: &Edits) -> Result<Picture> {
     let mut picture = decode::load(input)?;
-    if !settings.edits.is_none() {
-        picture.edit(&settings.edits)?;
+    if !edits.is_none() {
+        picture.edit(edits)?;
     }
+    Ok(picture)
+}
+
+/// The side, in pixels of the input, of the square that [`sample`] enhances.
+pub const SAMPLE_SIDE: usize = 256;
+
+/// How much of a `width` × `height` picture a sample covers.
+pub fn sample_size(width: usize, height: usize) -> (usize, usize) {
+    (width.min(SAMPLE_SIDE), height.min(SAMPLE_SIDE))
+}
+
+/// A part of a picture, as it was and enhanced.
+#[derive(Debug)]
+pub struct Sample {
+    pub before: Thumbnail,
+    pub outcome: Outcome,
+}
+
+/// Enhances only a small part of a picture, around the point `centre` (as
+/// fractions of the width and height after the edits), so that settings can be
+/// judged quickly (requirement F-3). Set [`Settings::preview`] to get the
+/// enhanced pixels back.
+pub fn sample(
+    input: &Path,
+    settings: &Settings,
+    centre: (f32, f32),
+    state: &mut State,
+    cancel: &AtomicBool,
+    report: &mut dyn FnMut(Event),
+) -> Result<Sample> {
+    settings.check()?;
+    let started = Instant::now();
+    let mut picture = prepare(input, &settings.edits)?;
+    let (full_w, full_h) = (picture.rgb.width, picture.rgb.height);
+    let (width, height) = sample_size(full_w, full_h);
+    // Centred on the point, but never reaching outside the picture.
+    let start = |at: f32, size: usize, full: usize| {
+        let middle = (at.clamp(0.0, 1.0) * full as f32).round() as usize;
+        middle.saturating_sub(size / 2).min(full - size)
+    };
+    picture.cut(
+        start(centre.0, width, full_w),
+        start(centre.1, height, full_h),
+        width,
+        height,
+    );
+    let before = picture.thumbnail(SAMPLE_SIDE)?;
+    let outcome = enhance_picture(picture, input, settings, state, cancel, report, started)?;
+    Ok(Sample { before, outcome })
+}
+
+/// Everything after reading: enhances `picture`, whose name and place `input`
+/// gives to the result.
+fn enhance_picture(
+    picture: Picture,
+    input: &Path,
+    settings: &Settings,
+    state: &mut State,
+    cancel: &AtomicBool,
+    report: &mut dyn FnMut(Event),
+    started: Instant,
+) -> Result<Outcome> {
     let scale = settings.scale;
     let (width, height) = (picture.rgb.width * scale, picture.rgb.height * scale);
 

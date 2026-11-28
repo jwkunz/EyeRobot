@@ -6,6 +6,7 @@ import './style.css';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
+import { chooseSpot } from './crop';
 import { Picture } from './picture';
 import { drawStars } from './stars';
 import { openViewer } from './viewer';
@@ -37,6 +38,7 @@ const model = $<HTMLSelectElement>('model');
 const denoise = $<HTMLInputElement>('denoise');
 const settings = $<HTMLFieldSetElement>('settings');
 const enhance = $<HTMLButtonElement>('enhance');
+const quick = $<HTMLButtonElement>('try');
 const cancel = $<HTMLButtonElement>('cancel');
 const save = $<HTMLButtonElement>('save');
 const apply = $<HTMLButtonElement>('apply');
@@ -96,7 +98,7 @@ function render() {
   source.editor.disabled = finished.editor.disabled = working;
   apply.hidden = !finished.editor.active;
   apply.disabled = working;
-  enhance.disabled = working || !picked;
+  enhance.disabled = quick.disabled = working || !picked;
   compare.disabled = working;
   save.disabled = working || saved;
   save.textContent = saved ? 'Saved ✓' : 'Save copy';
@@ -159,6 +161,50 @@ denoise.addEventListener('input', () => {
 });
 settings.addEventListener('change', render);
 
+/** The settings for enhancing, as the engine takes them. */
+function request() {
+  return {
+    model: model.value,
+    scale: scale(),
+    denoise: Number(denoise.value),
+    edits: source.editor.edits,
+  };
+}
+
+/** Shows the progress panel. `measured` work reports how far it has got. */
+function show(doing: string, measured: boolean) {
+  $('working').hidden = false;
+  cancel.hidden = !measured;
+  bar.style.width = '';
+  bar.classList.toggle('unknown', !measured);
+  activity.textContent = doing;
+  $('working').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+/** Enhances a small part of the picture, to judge the settings by. */
+async function preview() {
+  try {
+    const spot = await invoke<{ picture: string; width: number; height: number }>('preview_spot', {
+      edits: source.editor.edits,
+    });
+    const centre = await chooseSpot(spot.picture, spot.width, spot.height);
+    if (!centre) return;
+    await work(async () => {
+      show('Preparing…', true);
+      const done = await invoke<{ before: string; after: string; device: string; seconds: number }>(
+        'sample',
+        { request: request(), ...centre },
+      );
+      const title = `Preview · ${duration(done.seconds)} on ${done.device}`;
+      await openViewer(done.after, title, done.before);
+    });
+  } catch (error) {
+    fail(error);
+  }
+}
+
+quick.addEventListener('click', preview);
+
 /**
  * One step: enhance the original, repeat on the result, halve the result or make
  * its edits permanent.
@@ -166,24 +212,14 @@ settings.addEventListener('change', render);
 function step(command: 'enhance' | 'repeat' | 'decimate' | 'apply') {
   return work(async () => {
     const enhancing = command === 'enhance' || command === 'repeat';
-    $('working').hidden = false;
-    cancel.hidden = !enhancing;
-    bar.style.width = '';
-    bar.classList.toggle('unknown', !enhancing);
-    activity.textContent = enhancing
+    const doing = enhancing
       ? 'Preparing…'
       : command === 'apply'
         ? 'Applying edits…'
         : 'Decimating…';
-    $('working').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    const request = {
-      model: model.value,
-      scale: scale(),
-      denoise: Number(denoise.value),
-      edits: source.editor.edits,
-    };
+    show(doing, enhancing);
     const parameters = enhancing
-      ? { request }
+      ? { request: request() }
       : command === 'apply'
         ? { edits: finished.editor.edits }
         : {};

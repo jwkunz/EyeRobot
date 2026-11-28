@@ -64,6 +64,24 @@ impl Picture {
         Ok(())
     }
 
+    /// Keeps only a `width` × `height` rectangle whose top left corner is at
+    /// (`left`, `top`). It must lie inside the picture.
+    pub fn cut(&mut self, left: usize, top: usize, width: usize, height: usize) {
+        let full = self.rgb.width;
+        assert!(left + width <= full && top + height <= self.rgb.height);
+        let keep = |data: &[u8], channels: usize| -> Vec<u8> {
+            data.chunks_exact(full * channels)
+                .skip(top)
+                .take(height)
+                .flat_map(|row| &row[left * channels..(left + width) * channels])
+                .copied()
+                .collect()
+        };
+        self.rgb.data = keep(&self.rgb.data, 3);
+        self.alpha = self.alpha.as_deref().map(|alpha| keep(alpha, 1));
+        (self.rgb.width, self.rgb.height) = (width, height);
+    }
+
     /// A copy no longer than `limit` on either side, for the screen.
     pub fn thumbnail(&self, limit: usize) -> Result<Thumbnail> {
         let mut small = Thumbnail::default();

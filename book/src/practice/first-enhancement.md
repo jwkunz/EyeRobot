@@ -16,7 +16,15 @@ Start with a **small** picture, such as an old photo or one saved from a message
 Enlarging a modern camera photo works, but takes minutes and produces a very large
 file.
 
-## 2. Enhance
+## 2. Try it on one spot
+
+Tap **Quick preview**, put the box on a part that matters (a face, some text,
+fine texture) and tap **Preview**. EyeRobot enhances only that 256-pixel square,
+usually in seconds, and shows it [before and after](saving.md#comparing-before-and-after).
+Change the model, size, denoise strength or adjustments and preview again. Your
+result, if you already have one, is left as it is.
+
+## 3. Enhance
 
 Leave the settings as they are (*Fast general*, **4×**) and tap **Enhance**. A
 progress bar shows the time remaining. **Cancel** stops after the current piece.
@@ -27,7 +35,7 @@ whether your processor or graphics chip is faster.
 **Keep the app open while it works.** On a phone, the screen stays on; switching
 to another app may slow the job or let Android stop it.
 
-## 3. Look and save
+## 4. Look and save
 
 ![The result with its net scale, and the Save copy, Repeat, Decimate and Replace original buttons](../images/app-result.png)
 

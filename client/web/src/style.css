@@ -727,6 +727,21 @@ dialog::backdrop {
   cursor: nwse-resize;
 }
 
+/* Choosing a spot: the box keeps its size. It may be tiny on a large picture, so
+   it is ringed to stand out. */
+#cropper.spot #crop-box {
+  box-shadow: 0 0 0 1px #000, 0 0 14px 3px var(--cyan);
+}
+
+#cropper.spot #crop-box i,
+#cropper.spot #crop-whole {
+  display: none;
+}
+
+#cropper.spot .bar {
+  grid-template-columns: 1fr 1fr;
+}
+
 #cropper .bar {
   position: relative;
   z-index: 1;

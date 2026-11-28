@@ -607,3 +607,52 @@ fn a_huge_result_can_be_shrunk_but_not_enhanced_past_the_limit() {
     chosen.max_result_pixels = Some(100_000);
     assert!(matches!(run(&small, &chosen), Err(Error::TooLarge(_))));
 }
+
+/// F-3: a sample enhances only the part around the point asked for.
+#[test]
+fn a_sample_enhances_one_part_of_the_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("wide.png");
+    input(&source, Format::Png, (400, 100), true, None, None);
+    let out = dir.path().join("sample");
+    let mut chosen = settings(&out);
+    chosen.preview = Some(4096);
+    let whole = image::open(&source).unwrap().into_rgba8();
+
+    // The point is at the far right, so the part ends at the picture's edge.
+    let sample = job::sample(
+        &source,
+        &chosen,
+        (1.0, 0.5),
+        &mut State::in_memory(),
+        &AtomicBool::new(false),
+        &mut |_| {},
+    )
+    .unwrap();
+    let side = job::SAMPLE_SIDE;
+    assert_eq!((sample.before.width, sample.before.height), (side, 100));
+    assert_eq!(
+        (sample.outcome.width, sample.outcome.height),
+        (side * 4, 400)
+    );
+    let want = image::imageops::crop_imm(&whole, 400 - side as u32, 0, side as u32, 100).to_image();
+    assert_eq!(sample.before.data, want.into_raw());
+    let after = sample.outcome.preview.unwrap();
+    assert_eq!((after.width, after.height), (side * 4, 400));
+
+    // Edits come first: the point is in the picture as turned.
+    chosen.edits = Edits {
+        rotate: 1,
+        ..Edits::default()
+    };
+    let turned = job::sample(
+        &source,
+        &chosen,
+        (0.5, 0.0),
+        &mut State::in_memory(),
+        &AtomicBool::new(false),
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!((turned.before.width, turned.before.height), (100, side));
+}
