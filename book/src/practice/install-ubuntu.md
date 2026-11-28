@@ -47,11 +47,28 @@ the graphics chip, without opening a window. It ends with `self-test passed`.
 > tried on a freshly installed Ubuntu, so please
 > [report problems](https://github.com/jwkunz/EyeRobot/issues).
 
+## Add it to your applications
+
+Put the file where you want to keep it, run it, and click **Add to the
+applications menu** at the bottom of the window. Or:
+
+```bash
+./eyerobot-v*-x86_64.AppImage --add-to-menu
+```
+
+EyeRobot then appears among your applications, with its icon. In the Files app,
+right-click a picture and choose **Open With** to find it there too. Select
+several pictures to open them as a [batch](batches.md).
+
+The menu entry points at the file. If you move or rename the file, add it again.
+A path containing `%` cannot be used.
+
 ## Update or remove
 
-To update, download the new file and delete the old one. To remove EyeRobot,
-delete the file; its small settings folders are
-`~/.local/share/io.github.jwkunz.eyerobot` and `~/.local/state/eyerobot`.
+To update, download the new file, add it to the menu as above and delete the old
+one. To remove EyeRobot, first click **Remove from the applications menu** (or run
+it with `--remove-from-menu`), then delete the file. Its small settings folders
+are `~/.local/share/io.github.jwkunz.eyerobot` and `~/.local/state/eyerobot`.
 
 ## Only the command line?
 

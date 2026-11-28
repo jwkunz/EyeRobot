@@ -16,8 +16,10 @@ Start with a **small** picture, such as an old photo or one saved from a message
 Enlarging a modern camera photo works, but takes minutes and produces a very large
 file.
 
-On the desktop you can also **drag a picture onto the window**. If that would
-discard a result you have not saved, EyeRobot asks first.
+On the desktop you can also **drag a picture onto the window**, or use **Open
+With** in the Files app once EyeRobot is
+[in your applications](install-ubuntu.md#add-it-to-your-applications). If opening
+a picture would discard a result you have not saved, EyeRobot asks first.
 
 ## 2. Try it on one spot
 

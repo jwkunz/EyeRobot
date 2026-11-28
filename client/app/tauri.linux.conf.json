@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "fileAssociations": [
+      { "ext": ["png"], "mimeType": "image/png", "role": "Editor" },
+      { "ext": ["jpg", "jpeg"], "mimeType": "image/jpeg", "role": "Editor" },
+      { "ext": ["webp"], "mimeType": "image/webp", "role": "Editor" }
+    ]
+  }
+}

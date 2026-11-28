@@ -1,6 +1,8 @@
 //! The Tauri shell: picks a picture, runs the engine and, when asked, saves the
 //! result or puts it in place of the original. A first prototype.
 mod batch;
+#[cfg(not(target_os = "android"))]
+pub mod desktop;
 mod media;
 mod open;
 
@@ -772,11 +774,21 @@ pub fn self_test() -> bool {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    run_with(Vec::new())
+}
+
+/// Runs the app, opening `files`, which were named when it was started.
+pub fn run_with(files: Vec<PathBuf>) {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(media::init())
         .manage(Jobs::default())
+        .setup(|app| {
+            let files = files.into_iter().map(FilePath::Path).collect();
+            open::receive(app.handle(), files);
+            Ok(())
+        })
         .on_window_event(|window, event| {
             // Pictures or folders dropped on the window (requirement F-5).
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
@@ -787,6 +799,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open::choose,
             open::platform,
+            open::set_menu,
             open::waiting,
             open::open_incoming,
             open::dismiss_incoming,

@@ -175,7 +175,34 @@ for (const [button, which] of [
   );
 }
 
-invoke<{ folders: boolean }>('platform').then(({ folders }) => (folder.hidden = !folders), fail);
+/** For an AppImage: whether the applications menu starts it. */
+let inMenu: boolean | null = null;
+
+function offerMenu() {
+  const button = $('menu');
+  button.hidden = inMenu === null;
+  button.textContent = inMenu ? 'Remove from the applications menu' : 'Add to the applications menu';
+}
+
+invoke<{ folders: boolean; menu: boolean | null }>('platform').then(({ folders, menu }) => {
+  folder.hidden = !folders;
+  inMenu = menu;
+  offerMenu();
+}, fail);
+
+$('menu').addEventListener('click', async () => {
+  try {
+    await invoke('set_menu', { add: !inMenu });
+    inMenu = !inMenu;
+    offerMenu();
+    $('menu-says').textContent = inMenu
+      ? 'Added. EyeRobot is in your applications, and under “Open With” for pictures. If you move the AppImage, add it again.'
+      : 'Removed.';
+    $('menu-says').hidden = false;
+  } catch (error) {
+    fail(error);
+  }
+});
 
 model.addEventListener('change', () => {
   $('denoise-row').hidden = model.value !== 'general';

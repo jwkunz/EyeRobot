@@ -213,12 +213,47 @@ pub async fn choose(app: AppHandle, which: String) -> Result<Option<Opened>, Str
 pub struct Platform {
     /// Whether a whole folder can be chosen.
     folders: bool,
+    /// For an AppImage, whether the applications menu starts it; `null` when
+    /// there is no menu entry to offer.
+    menu: Option<bool>,
+}
+
+fn in_menu() -> Option<bool> {
+    #[cfg(not(target_os = "android"))]
+    {
+        let program = crate::desktop::appimage()?;
+        Some(crate::desktop::Menu::new().ok()?.holds(&program))
+    }
+    #[cfg(target_os = "android")]
+    None
 }
 
 #[tauri::command]
 pub fn platform() -> Platform {
     Platform {
         folders: !cfg!(target_os = "android"),
+        menu: in_menu(),
+    }
+}
+
+/// Adds this AppImage to the applications menu, or takes it out.
+#[tauri::command]
+pub fn set_menu(add: bool) -> Result<(), String> {
+    #[cfg(not(target_os = "android"))]
+    {
+        let program = crate::desktop::appimage().ok_or("only the AppImage can do this")?;
+        let menu = crate::desktop::Menu::new().map_err(|e| e.to_string())?;
+        let done = if add {
+            menu.add(&program)
+        } else {
+            menu.remove()
+        };
+        done.map_err(|e| format!("{}: {e}", menu.entry().display()))
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = add;
+        Err("there is no applications menu to change here".into())
     }
 }
 
