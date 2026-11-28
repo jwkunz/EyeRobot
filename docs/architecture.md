@@ -82,6 +82,10 @@ Transparency is split off, upscaled separately and recombined (IO-6).
 
 One job runs at a time. Cancellation is checked between tiles (E-7).
 
+**Threading rule:** every call into ncnn runs on one permanent thread, which
+`core/ncnn` enforces. On Android a second thread crashes or hangs it (see
+[the finding](feasibility.md#crash-found-and-fixed)).
+
 ### Device choice
 
 With the setting on Auto (E-2), the first use of a model times one tile on
@@ -118,8 +122,8 @@ recreates it from two GitHub secrets.
 
 | Risk | Plan |
 |------|------|
-| The Android app has not yet run on a phone | Test on the Galaxy S21 (M0) |
+| CI cannot catch Android-only faults, such as the threading one | Run the engine tests on a phone before each release |
 | Android GPU drivers vary and can crash | CPU fallback and crash marker |
 | An AppImage carries its own web view, which can clash with the system's graphics libraries | Test the packaged file, not only the build |
-| Running without the `INTERNET` permission is unproven | Same phone test |
+| The screen turning off moves the app to slow cores | Foreground service (M3); test it |
 | Very slow models on weak devices | Fast default, preview, time estimates |

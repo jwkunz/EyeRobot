@@ -30,9 +30,6 @@ int er_cpu_threads() { return ncnn::get_physical_big_cpu_count(); }
 
 // gpu < 0 selects the CPU. Returns null if the model does not load.
 ErModel* er_load(const char* param, const uint8_t* weights, size_t len, int gpu, int threads) {
-#ifdef __ANDROID__
-    ncnn::set_cpu_powersave(2);  // keep inference on the big cores
-#endif
     ErModel* m = new ErModel;
     m->weights.resize((len + 3) / 4);
     std::memcpy(m->weights.data(), weights, len);

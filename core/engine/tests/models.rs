@@ -70,3 +70,19 @@ fn images_smaller_than_the_padding_work() {
     let output = run("realesr-general-x4v3", &input, 128);
     assert_eq!((output.width, output.height), (12, 12));
 }
+
+/// The app calls from short-lived threads. On Android this crashed or hung
+/// before all work moved to one thread; run these tests on a phone to prove it.
+#[test]
+fn works_from_one_new_thread_after_another() {
+    let input = bench::sample(48);
+    let first = run("realesr-general-x4v3", &input, 64);
+    for _ in 0..3 {
+        let again = std::thread::scope(|s| {
+            s.spawn(|| run("realesr-general-x4v3", &input, 64))
+                .join()
+                .unwrap()
+        });
+        assert_eq!(again, first);
+    }
+}

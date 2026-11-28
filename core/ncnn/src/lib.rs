@@ -4,6 +4,7 @@ use std::{
     ffi::{c_char, c_int, CStr, CString},
     fmt,
     ptr::NonNull,
+    sync::OnceLock,
 };
 
 #[repr(C)]
@@ -35,6 +36,24 @@ extern "C" {
     fn er_free(m: *mut ErModel);
 }
 
+/// Runs `job` on the one thread that is allowed to call into ncnn, and waits.
+///
+/// On Android, ncnn's OpenMP library aborts or hangs once a second thread has
+/// started parallel work. Every call that loads, runs or frees a model must go
+/// through here. The thread lives as long as the program.
+fn on_inference_thread<R: Send>(job: impl FnOnce() -> R + Send) -> R {
+    static THREAD: OnceLock<rayon::ThreadPool> = OnceLock::new();
+    THREAD
+        .get_or_init(|| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(1)
+                .thread_name(|_| "inference".into())
+                .build()
+                .expect("start the inference thread")
+        })
+        .install(job)
+}
+
 /// Largest side of a tile accepted by [`Model::run`].
 const MAX_SIDE: usize = 4096;
 
@@ -50,7 +69,7 @@ pub struct Gpu {
 /// running them is slower than running on the CPU directly.
 pub fn gpus() -> Vec<Gpu> {
     // SAFETY: plain queries; indices are within the reported count.
-    unsafe {
+    on_inference_thread(|| unsafe {
         let preferred = er_default_gpu();
         (0..er_gpu_count())
             .filter(|&i| er_gpu_type(i) != 3)
@@ -62,13 +81,13 @@ pub fn gpus() -> Vec<Gpu> {
                 is_default: i == preferred,
             })
             .collect()
-    }
+    })
 }
 
 /// The default CPU thread count: physical (on phones, fast) cores.
 pub fn cpu_threads() -> usize {
     // SAFETY: plain query.
-    unsafe { er_cpu_threads() }.max(1) as usize
+    on_inference_thread(|| unsafe { er_cpu_threads() }).max(1) as usize
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,19 +142,21 @@ impl Model {
             Device::Gpu(i) => return Err(Error::NoSuchGpu(i)),
         };
         let param = CString::new(param).map_err(|_| Error::Load)?;
-        // SAFETY: both buffers outlive the call; the shim copies the weights.
-        let raw = unsafe {
-            er_load(
-                param.as_ptr(),
-                weights.as_ptr(),
-                weights.len(),
-                gpu,
-                threads.max(1) as c_int,
-            )
-        };
-        NonNull::new(raw)
-            .map(|raw| Model { raw, scale })
-            .ok_or(Error::Load)
+        on_inference_thread(|| {
+            // SAFETY: both buffers outlive the call; the shim copies the weights.
+            let raw = unsafe {
+                er_load(
+                    param.as_ptr(),
+                    weights.as_ptr(),
+                    weights.len(),
+                    gpu,
+                    threads.max(1) as c_int,
+                )
+            };
+            NonNull::new(raw)
+                .map(|raw| Model { raw, scale })
+                .ok_or(Error::Load)
+        })
     }
 
     pub fn scale(&self) -> usize {
@@ -149,18 +170,24 @@ impl Model {
             return Err(Error::BadTile);
         }
         let mut out = vec![0u8; width * self.scale * height * self.scale * 3];
-        // SAFETY: lengths were checked above, and the shim verifies that the
-        // network's output matches the size `out` was allocated for.
-        let code = unsafe {
-            er_run(
-                self.raw.as_ptr(),
-                rgb.as_ptr(),
-                width as c_int,
-                height as c_int,
-                self.scale as c_int,
-                out.as_mut_ptr(),
-            )
-        };
+        // Borrow the whole model, which may cross threads; its raw pointer may not.
+        let model = &mut *self;
+        let output = out.as_mut_slice();
+        let code = on_inference_thread(move || {
+            // SAFETY: lengths were checked above, and the shim verifies that the
+            // network's output matches the size `out` was allocated for. `out`
+            // is untouched until this call returns.
+            unsafe {
+                er_run(
+                    model.raw.as_ptr(),
+                    rgb.as_ptr(),
+                    width as c_int,
+                    height as c_int,
+                    model.scale as c_int,
+                    output.as_mut_ptr(),
+                )
+            }
+        });
         if code == 0 {
             Ok(out)
         } else {
@@ -171,7 +198,8 @@ impl Model {
 
 impl Drop for Model {
     fn drop(&mut self) {
+        let model = &mut *self;
         // SAFETY: `raw` came from `er_load` and is freed once.
-        unsafe { er_free(self.raw.as_ptr()) }
+        on_inference_thread(move || unsafe { er_free(model.raw.as_ptr()) })
     }
 }

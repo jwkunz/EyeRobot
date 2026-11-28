@@ -44,6 +44,7 @@ cd client/web && npm ci
 
 ```bash
 cargo test --release -p eyerobot-engine
+cargo run --release -p eyerobot-engine --example bench    # time one model
 ```
 
 **Desktop.** First install the system packages:

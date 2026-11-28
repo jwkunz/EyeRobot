@@ -102,6 +102,7 @@ are out of scope.
 | E-1 | Fall back to the CPU when there is no usable Vulkan GPU, with a warning and time estimate | I |
 | E-2 | A device setting of Auto, GPU or CPU. Auto is the default | I |
 | E-8 | Auto chooses by measured speed, not by assuming the GPU wins | P |
+| E-9 | On a Samsung Galaxy S21, the default model enhances a 12-megapixel photo in 3 minutes or less | I |
 | E-3 | Choose tile size automatically from available memory; retry smaller after a GPU memory failure | P |
 | E-4 | If a GPU driver crashes the app, use the CPU for that device on the next start | P |
 | E-5 | A 12-megapixel photo at 4× completes on a mid-range phone without running out of memory | P |
@@ -145,8 +146,6 @@ user-imported models, face enhancement, training models, HEIC on desktop.
 
 ## Open questions
 
-1. **Speed targets.** None are set. Proposed: set them after measuring on the
-   Galaxy S21 (roadmap M0).
-2. **Video encoding (V-3).** An LGPL FFmpeg cannot include x264. H.264 output
+1. **Video encoding (V-3).** An LGPL FFmpeg cannot include x264. H.264 output
    would depend on hardware encoders or OpenH264; VP9 and AV1 are alternatives.
    Decide before 0.2.
