@@ -1,3 +1,5 @@
+# Pinned, so that this computer and the automated build apply the same checks.
 [toolchain]
-channel = "stable"
+channel = "1.100.0"
 components = ["clippy", "rustfmt"]
+targets = ["aarch64-linux-android"]

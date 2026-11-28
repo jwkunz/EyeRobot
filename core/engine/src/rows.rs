@@ -212,8 +212,10 @@ impl<C: Rows, A: Rows> Rows for WithAlpha<C, A> {
         let alpha = self.alpha.next_row()?;
         for ((out, rgb), a) in self
             .out
-            .chunks_exact_mut(4)
-            .zip(colour.chunks_exact(3))
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(colour.as_chunks::<3>().0)
             .zip(alpha)
         {
             out[..3].copy_from_slice(rgb);
@@ -251,7 +253,13 @@ impl<S: Rows> Rows for OnWhite<S> {
     }
     fn next_row(&mut self) -> Result<&[u8]> {
         let row = self.source.next_row()?;
-        for (out, rgba) in self.out.chunks_exact_mut(3).zip(row.chunks_exact(4)) {
+        for (out, rgba) in self
+            .out
+            .as_chunks_mut::<3>()
+            .0
+            .iter_mut()
+            .zip(row.as_chunks::<4>().0)
+        {
             let a = u32::from(rgba[3]);
             for c in 0..3 {
                 out[c] = ((u32::from(rgba[c]) * a + 255 * (255 - a) + 127) / 255) as u8;

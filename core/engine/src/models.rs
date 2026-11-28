@@ -155,8 +155,10 @@ fn blend(strong: &[u8], weak: &[u8], share: f32) -> Vec<u8> {
     assert_eq!(strong.len(), weak.len(), "the two models differ in shape");
     let float = |b: &[u8]| f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
     strong
-        .chunks_exact(4)
-        .zip(weak.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(weak.as_chunks::<4>().0)
         .flat_map(|(s, w)| (share * float(s) + (1.0 - share) * float(w)).to_le_bytes())
         .collect()
 }

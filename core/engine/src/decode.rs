@@ -34,7 +34,7 @@ impl Picture {
         match &self.alpha {
             None => data.extend_from_slice(&self.rgb.data),
             Some(alpha) => {
-                for (rgb, a) in self.rgb.data.chunks_exact(3).zip(alpha) {
+                for (rgb, a) in self.rgb.data.as_chunks::<3>().0.iter().zip(alpha) {
                     data.extend_from_slice(rgb);
                     data.push(*a);
                 }
@@ -52,7 +52,9 @@ impl Picture {
         if channels == 4 {
             self.alpha = Some(data.iter().skip(3).step_by(4).copied().collect());
             self.rgb.data = data
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .flat_map(|p| [p[0], p[1], p[2]])
                 .collect();
         } else {
@@ -107,7 +109,9 @@ pub fn load(path: &Path) -> Result<Picture> {
         let rgba = image.into_rgba8().into_raw();
         let alpha: Vec<u8> = rgba.iter().skip(3).step_by(4).copied().collect();
         let mut data = Vec::with_capacity(width * height * 3);
-        rgba.chunks_exact(4)
+        rgba.as_chunks::<4>()
+            .0
+            .iter()
             .for_each(|p| data.extend_from_slice(&p[..3]));
         (data, alpha.iter().any(|&a| a != 255).then_some(alpha))
     } else {

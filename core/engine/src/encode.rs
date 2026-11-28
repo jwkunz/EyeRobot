@@ -247,7 +247,7 @@ impl jpeg_encoder::ImageBuffer for &JpegRows<'_> {
             }
             state.read += 1;
         }
-        for pixel in state.row.chunks_exact(3) {
+        for pixel in state.row.as_chunks::<3>().0 {
             let (y, cb, cr) = jpeg_encoder::rgb_to_ycbcr(pixel[0], pixel[1], pixel[2]);
             buffers[0].push(y);
             buffers[1].push(cb);
