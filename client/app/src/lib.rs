@@ -528,6 +528,33 @@ fn save_copy(app: &AppHandle, edits: &Edits) -> Result<String, String> {
     Ok(saved.display().to_string())
 }
 
+/// Offers the result to other apps, in the format it would be saved in.
+fn share_result(app: &AppHandle, edits: &Edits) -> Result<(), String> {
+    let jobs: State<Jobs> = app.state();
+    let _busy = claim(&jobs)?;
+    let ready = jobs.ready.lock().map_err(|e| e.to_string())?.clone();
+    let ready = ready.ok_or("there is no result to share")?;
+    let result = export(app, &ready, edits)?;
+    // Kept apart from the working folder: the other app reads it later.
+    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    let folder = cache.join("share");
+    let _ = fs::remove_dir_all(&folder);
+    let copy = copy_as_new(&result, &folder)?;
+    let mime = match final_format(&ready, edits) {
+        Format::Png => "image/png",
+        Format::Jpeg => "image/jpeg",
+        Format::Webp => "image/webp",
+    };
+    media::share(app, &copy, mime)
+}
+
+#[tauri::command]
+async fn share(app: AppHandle, edits: Edits) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || share_result(&app, &edits))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Writes the result over the original. The user has confirmed this.
 fn replace_original(app: &AppHandle, edits: &Edits) -> Result<(), String> {
     let jobs: State<Jobs> = app.state();
@@ -800,6 +827,8 @@ pub fn run_with(files: Vec<PathBuf>) {
             open::choose,
             open::platform,
             open::set_menu,
+            open::collect_shared,
+            share,
             open::waiting,
             open::open_incoming,
             open::dismiss_incoming,

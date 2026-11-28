@@ -44,6 +44,7 @@ const enhance = $<HTMLButtonElement>('enhance');
 const quick = $<HTMLButtonElement>('try');
 const cancel = $<HTMLButtonElement>('cancel');
 const save = $<HTMLButtonElement>('save');
+const share = $<HTMLButtonElement>('share');
 const apply = $<HTMLButtonElement>('apply');
 const repeat = $<HTMLButtonElement>('repeat');
 const decimate = $<HTMLButtonElement>('decimate');
@@ -107,7 +108,7 @@ function render() {
   enhance.textContent = batch ? `Enhance and save all (${batch.names.length})` : 'Enhance';
   quick.disabled = working || !picked;
   quick.hidden = batch !== null;
-  compare.disabled = working;
+  compare.disabled = share.disabled = working;
   save.disabled = working || saved;
   save.textContent = saved ? 'Saved ✓' : 'Save copy';
   // Whether another round fits depends on the size picked now.
@@ -184,9 +185,17 @@ function offerMenu() {
   button.textContent = inMenu ? 'Remove from the applications menu' : 'Add to the applications menu';
 }
 
-invoke<{ folders: boolean; menu: boolean | null }>('platform').then(({ folders, menu }) => {
-  folder.hidden = !folders;
-  inMenu = menu;
+/** What this system offers. */
+interface Platform {
+  folders: boolean;
+  menu: boolean | null;
+  share: boolean;
+}
+
+invoke<Platform>('platform').then((platform) => {
+  folder.hidden = !platform.folders;
+  share.hidden = !platform.share;
+  inMenu = platform.menu;
   offerMenu();
 }, fail);
 
@@ -338,6 +347,12 @@ save.addEventListener('click', () =>
       outcome.textContent = 'Not saved yet.';
       throw error;
     }
+  }),
+);
+
+share.addEventListener('click', () =>
+  work(async () => {
+    await invoke('share', { edits: finished.editor.edits });
   }),
 );
 

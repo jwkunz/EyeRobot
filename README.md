@@ -23,6 +23,7 @@ Enhance pictures on your own device with
 - Try the settings on one spot with a quick preview.
 - Enhance several pictures, or a folder, in one go. Drag and drop them on the
   desktop.
+- On Android, receive pictures from other apps' Share menu and share results.
 - Zoom, compare before and after with a slider, save a copy or replace the
   original. Location data is removed.
 

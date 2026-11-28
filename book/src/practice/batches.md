@@ -7,6 +7,7 @@ To enhance a set of pictures with the same settings, choose them together:
   EyeRobot made, with `-eyerobot-` in their names, are left out, so a folder can
   be run again.
 - **Drag and drop** (desktop only): drop pictures or folders on the window.
+- **Share** (Android): select pictures in another app and share them to EyeRobot.
 
 Pick the model, size and denoise strength, then tap **Enhance and save all**.
 

@@ -1,17 +1,24 @@
 package io.github.jwkunz.eyerobot
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.ContentUris
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
@@ -29,10 +36,129 @@ class ReplaceArgs {
   lateinit var original: String
 }
 
-/** Replaces a picture in the media library, with the user's permission. */
+@InvokeArg
+class ShareArgs {
+  lateinit var file: String
+  lateinit var mime: String
+}
+
+/**
+ * What only Android can do with pictures: receive them from other apps' Share
+ * menu, share results, and replace a picture in the media library with the
+ * user's permission.
+ */
 @TauriPlugin
 class MediaPlugin(private val activity: Activity) : Plugin(activity) {
   private var requests = 0
+  private var page: WebView? = null
+  /** Pictures shared to the app that it has not collected yet. */
+  private val shared = mutableListOf<Uri>()
+
+  override fun load(webView: WebView) {
+    page = webView
+  }
+
+  /** A share that arrives while the app is already open. */
+  override fun onNewIntent(intent: Intent) {
+    val found = pictures(intent)
+    if (found.isEmpty()) return
+    synchronized(shared) {
+      shared.clear()
+      shared.addAll(found)
+    }
+    activity.runOnUiThread {
+      page?.evaluateJavascript("window.dispatchEvent(new Event('eyerobot-shared'))", null)
+    }
+  }
+
+  /**
+   * The pictures an intent hands over. Only other apps' content addresses count:
+   * a file path, or this app's own provider, could name the app's private files.
+   */
+  @Suppress("DEPRECATION")
+  private fun pictures(intent: Intent): List<Uri> {
+    val old = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+    val streams: List<Uri> = when (intent.action) {
+      Intent.ACTION_SEND -> listOfNotNull(
+        if (old) intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        else intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+      )
+      Intent.ACTION_SEND_MULTIPLE ->
+        (if (old) intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+        else intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java))
+          .orEmpty()
+      else -> emptyList()
+    }
+    return streams.filter {
+      it.scheme == "content" && it.authority?.startsWith(activity.packageName) != true
+    }
+  }
+
+  /** Hands over what was shared, once. */
+  @Command
+  fun incoming(invoke: Invoke) {
+    activity.runOnUiThread {
+      // The intent that started the app. Reopening from the recent apps list
+      // delivers it again, which must not count.
+      val start = activity.intent
+      val again = start.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+      val first = if (again) emptyList() else pictures(start)
+      if (first.isNotEmpty()) activity.intent = Intent(Intent.ACTION_MAIN)
+      val uris = synchronized(shared) {
+        shared.addAll(0, first)
+        shared.map { it.toString() }.also { shared.clear() }
+      }
+      val answer = JSObject()
+      answer.put("uris", JSArray(uris))
+      invoke.resolve(answer)
+    }
+  }
+
+  /** The file name behind a content address, if its provider tells. */
+  @Command
+  fun name(invoke: Invoke) {
+    val args = invoke.parseArgs(TargetArgs::class.java)
+    val answer = JSObject()
+    try {
+      activity.contentResolver.query(
+        Uri.parse(args.uri), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+      )?.use { rows ->
+        if (rows.moveToFirst()) rows.getString(0)?.let { answer.put("name", it) }
+      }
+    } catch (e: Exception) {
+      // A name is a nicety; the app makes one up without it.
+    }
+    invoke.resolve(answer)
+  }
+
+  /** Offers a file from the app's cache to other apps. */
+  @Command
+  fun share(invoke: Invoke) {
+    val args = invoke.parseArgs(ShareArgs::class.java)
+    try {
+      val uri = FileProvider.getUriForFile(
+        activity, "${activity.packageName}.fileprovider", File(args.file)
+      )
+      val send = Intent(Intent.ACTION_SEND)
+        .setType(args.mime)
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      // Lets the share sheet show the picture.
+      send.clipData = ClipData.newUri(activity.contentResolver, "EyeRobot", uri)
+      val chooser = Intent.createChooser(send, "Share picture")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      activity.runOnUiThread {
+        try {
+          activity.startActivity(chooser)
+          invoke.resolve(JSObject())
+        } catch (e: Exception) {
+          invoke.reject("could not share: ${e.message}")
+        }
+      }
+    } catch (e: Exception) {
+      invoke.reject("could not share: ${e.message}")
+    }
+  }
 
   @Command
   fun check(invoke: Invoke) {

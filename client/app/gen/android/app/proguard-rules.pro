@@ -23,3 +23,4 @@
 -keep class io.github.jwkunz.eyerobot.MediaPlugin { *; }
 -keep class io.github.jwkunz.eyerobot.TargetArgs { *; }
 -keep class io.github.jwkunz.eyerobot.ReplaceArgs { *; }
+-keep class io.github.jwkunz.eyerobot.ShareArgs { *; }

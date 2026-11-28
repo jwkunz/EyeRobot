@@ -62,6 +62,14 @@ export function watchIncoming(host: Host): () => void {
   });
 
   void listen('incoming', () => look(true));
+  // Android: collect what other apps shared, when told of it, on coming back
+  // to the app, and at the start.
+  const collect = () => invoke('collect_shared').catch(host.fail);
+  window.addEventListener('eyerobot-shared', collect);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void collect();
+  });
+  void collect();
   // Closing a dialog may leave the app free.
   window.addEventListener('popstate', () => setTimeout(look));
   // The desktop reports files being dragged over the window.

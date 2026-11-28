@@ -7,7 +7,7 @@ use tauri::{AppHandle, Emitter, Manager, State, Wry};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath, PickerMode};
 use tauri_plugin_fs::FsExt;
 
-use crate::{claim, show, work_dir, Base, Jobs, Source, PREVIEW_SIDE};
+use crate::{claim, media, show, work_dir, Base, Jobs, Source, PREVIEW_SIDE};
 
 #[derive(Serialize)]
 pub struct Picked {
@@ -29,10 +29,16 @@ fn kind(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// A file name for the picked picture, without an extension. Android hands over
-/// an address rather than a name, whose last number or word will do.
-fn stem(file: &FilePath) -> String {
+/// A file name for the picture, without an extension. Android hands over an
+/// address rather than a name: `known` is the name its provider gives, and
+/// without one the address's last number or word will do.
+fn stem(file: &FilePath, known: Option<&str>) -> String {
     let text = match file {
+        _ if known.is_some() => Path::new(known.unwrap_or_default())
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
         FilePath::Path(path) => path
             .file_stem()
             .unwrap_or_default()
@@ -49,11 +55,18 @@ fn stem(file: &FilePath) -> String {
                 .into_owned()
         }
     };
+    // Names from other apps could be anything, so make them safe to use.
     let clean: String = text
         .chars()
-        .map(|c| if c == '/' || c == '%' { '-' } else { c })
+        .map(|c| {
+            if matches!(c, '/' | '%') || c.is_control() {
+                '-'
+            } else {
+                c
+            }
+        })
         .collect();
-    let clean = job::short_stem(&clean).to_owned();
+    let clean = job::short_stem(clean.trim_start_matches('.')).to_owned();
     if clean.is_empty() {
         "picture".into()
     } else {
@@ -79,7 +92,8 @@ pub fn read_picture(app: &AppHandle, file: &FilePath) -> Result<(Vec<u8>, String
         .map_err(|e| format!("could not read that picture: {e}"))?;
     let (_, extension) = kind(&bytes)
         .ok_or("that is not a PNG, JPEG or WebP picture (HEIC is not supported yet)")?;
-    let name = format!("{}.{extension}", stem(file));
+    let known = media::name(app, file);
+    let name = format!("{}.{extension}", stem(file, known.as_deref()));
     Ok((bytes, name))
 }
 
@@ -154,7 +168,7 @@ pub fn open_files(app: &AppHandle, files: Vec<FilePath>) -> Result<Option<Opened
         0 => Ok(None),
         1 => open_picture(app, &jobs, all.remove(0)).map(|p| Some(Opened::Picture(p))),
         _ => {
-            let names = all.iter().map(display_name).collect();
+            let names = all.iter().map(|file| display_name(app, file)).collect();
             forget(app, &jobs)?;
             *jobs.batch.lock().map_err(|e| e.to_string())? = all;
             Ok(Some(Opened::Batch(names)))
@@ -163,14 +177,14 @@ pub fn open_files(app: &AppHandle, files: Vec<FilePath>) -> Result<Option<Opened
 }
 
 /// How a batch lists a picture before it is read.
-fn display_name(file: &FilePath) -> String {
+fn display_name(app: &AppHandle, file: &FilePath) -> String {
     match file {
         FilePath::Path(path) => path
             .file_name()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned(),
-        FilePath::Url(_) => stem(file),
+        FilePath::Url(_) => media::name(app, file).unwrap_or_else(|| stem(file, None)),
     }
 }
 
@@ -216,6 +230,8 @@ pub struct Platform {
     /// For an AppImage, whether the applications menu starts it; `null` when
     /// there is no menu entry to offer.
     menu: Option<bool>,
+    /// Whether results can be shared with other apps.
+    share: bool,
 }
 
 fn in_menu() -> Option<bool> {
@@ -233,6 +249,7 @@ pub fn platform() -> Platform {
     Platform {
         folders: !cfg!(target_os = "android"),
         menu: in_menu(),
+        share: cfg!(target_os = "android"),
     }
 }
 
@@ -299,4 +316,36 @@ pub async fn open_incoming(app: AppHandle) -> Result<Option<Opened>, String> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Takes in whatever other apps have shared since last asked (requirement F-4).
+#[tauri::command]
+pub async fn collect_shared(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let files = media::shared(&app)?
+            .iter()
+            .filter_map(|uri| uri.parse::<FilePath>().ok())
+            .collect();
+        receive(&app, files);
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_from_elsewhere_are_made_safe() {
+        let file = FilePath::Path("/pictures/holiday.final.jpg".into());
+        assert_eq!(stem(&file, None), "holiday.final");
+        assert_eq!(stem(&file, Some("IMG_2026 beach.HEIC")), "IMG_2026 beach");
+        assert_eq!(stem(&file, Some("../../..hidden.png")), "hidden");
+        assert_eq!(stem(&file, Some("50%\n.png")), "50--");
+        assert_eq!(stem(&file, Some("")), "picture");
+        let address = "content://media/external/images/media/42";
+        assert_eq!(stem(&address.parse().unwrap(), None), "42");
+    }
 }

@@ -36,6 +36,12 @@ Writes a new file named after your picture, ending in `-eyerobot`:
 
 An existing file is never overwritten; a number is added instead.
 
+## Share (Android)
+
+**Share** opens the phone's share sheet, so you can send the result to another
+app. It goes out in the format it would be saved in, with your adjustments, and
+without location data. Sharing does not save a copy in your gallery.
+
 ## Replace original
 
 Writes the result over the picture you chose. **This cannot be undone.**

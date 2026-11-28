@@ -1,9 +1,10 @@
-//! Writing a result over the original picture.
+//! What differs between the systems about pictures.
 //!
-//! On the desktop that is a file. On Android it is an entry in the system's
-//! media library, which only the system can allow an app to change: the Kotlin
-//! `MediaPlugin` asks the user, checks that the entry holds the picture that was
-//! chosen, and writes it.
+//! Writing a result over the original: on the desktop that is a file. On Android
+//! it is an entry in the system's media library, which only the system can allow
+//! an app to change: the Kotlin `MediaPlugin` asks the user, checks that the
+//! entry holds the picture that was chosen, and writes it. The same plugin
+//! receives pictures shared by other apps, shares results and looks up names.
 use std::path::Path;
 
 use tauri::{plugin::TauriPlugin, AppHandle, Wry};
@@ -67,6 +68,20 @@ mod platform {
         original: &Path,
     ) -> Result<(), String> {
         overwrite(&file(source)?, result, original)
+    }
+
+    /// Nothing is shared to a desktop app; files are dropped on it or named.
+    pub fn shared(_: &AppHandle) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+
+    pub fn share(_: &AppHandle, _: &Path, _: &str) -> Result<(), String> {
+        Err("sharing is for the Android app".into())
+    }
+
+    /// A file's name is in its path.
+    pub fn name(_: &AppHandle, _: &FilePath) -> Option<String> {
+        None
     }
 
     #[cfg(test)]
@@ -149,6 +164,53 @@ mod platform {
     #[derive(Deserialize)]
     struct Done {}
 
+    #[derive(Serialize)]
+    struct Empty {}
+
+    #[derive(Deserialize)]
+    struct Shared {
+        uris: Vec<String>,
+    }
+
+    #[derive(Deserialize)]
+    struct Name {
+        name: Option<String>,
+    }
+
+    #[derive(Serialize)]
+    struct Share<'a> {
+        file: &'a Path,
+        mime: &'a str,
+    }
+
+    /// The addresses of pictures other apps have shared since last asked.
+    pub fn shared(app: &AppHandle) -> Result<Vec<String>, String> {
+        app.state::<Handle>()
+            .0
+            .run_mobile_plugin::<Shared>("incoming", Empty {})
+            .map(|answer| answer.uris)
+            .map_err(|e| e.to_string())
+    }
+
+    /// Offers `file`, which must be in the cache's `share` folder, to other apps.
+    pub fn share(app: &AppHandle, file: &Path, mime: &str) -> Result<(), String> {
+        app.state::<Handle>()
+            .0
+            .run_mobile_plugin::<Done>("share", Share { file, mime })
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    /// The file name behind an address, if its provider tells.
+    pub fn name(app: &AppHandle, source: &FilePath) -> Option<String> {
+        let request = Target { uri: uri(source) };
+        app.state::<Handle>()
+            .0
+            .run_mobile_plugin::<Name>("name", request)
+            .ok()?
+            .name
+    }
+
     fn uri(source: &FilePath) -> String {
         match source {
             FilePath::Url(url) => url.to_string(),
@@ -187,4 +249,4 @@ mod platform {
     }
 }
 
-pub use platform::{init, replace, replace_problem};
+pub use platform::{init, name, replace, replace_problem, share, shared};
