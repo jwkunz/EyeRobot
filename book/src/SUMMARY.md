@@ -19,6 +19,7 @@
 - [Your first enhancement](practice/first-enhancement.md)
 - [Choosing settings](practice/settings.md)
 - [Repeat and decimate](practice/iterate.md)
+- [Many pictures at once](practice/batches.md)
 - [Editing tools and filters](practice/editing.md)
 - [Zooming and saving](practice/saving.md)
 - [The command line](practice/command-line.md)

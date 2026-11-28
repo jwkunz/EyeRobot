@@ -1,4 +1,5 @@
-// Choose a picture, enhance it, then save a copy or replace the original.
+// Choose a picture, enhance it, then save a copy or replace the original. Or
+// choose several, and enhance and save them all.
 import '@fontsource/orbitron/latin-600.css';
 import '@fontsource/orbitron/latin-800.css';
 import './style.css';
@@ -6,15 +7,14 @@ import './style.css';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
+import { Batch, place, type News, type Summary } from './batch';
 import { chooseSpot } from './crop';
 import { Picture } from './picture';
 import { drawStars } from './stars';
 import { openViewer } from './viewer';
 
-interface Picked {
-  name: string;
-  preview: string;
-}
+/** What choosing led to: one picture to work on, or a batch of names. */
+type Opened = { picture: { name: string; preview: string } } | { batch: string[] };
 
 interface Finished {
   width: number;
@@ -32,6 +32,8 @@ interface Finished {
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const choose = $<HTMLButtonElement>('choose');
+const several = $<HTMLButtonElement>('choose-several');
+const folder = $<HTMLButtonElement>('choose-folder');
 const original = $<HTMLImageElement>('original');
 const result = $<HTMLImageElement>('result');
 const model = $<HTMLSelectElement>('model');
@@ -55,6 +57,8 @@ const outcome = $('outcome');
 /** Everything the buttons depend on. */
 const state = {
   picked: false,
+  /** The pictures chosen together, if several were. */
+  batch: null as Batch | null,
   working: false,
   /** The latest result, if there is one. */
   latest: null as Finished | null,
@@ -92,13 +96,16 @@ function scale(): number {
 }
 
 function render() {
-  const { picked, working, latest, saved, replaced } = state;
-  choose.disabled = settings.disabled = working;
-  choose.textContent = picked ? 'Choose another' : 'Choose picture';
+  const { picked, batch, working, latest, saved, replaced } = state;
+  choose.disabled = several.disabled = folder.disabled = settings.disabled = working;
+  choose.textContent = picked || batch ? 'Choose another' : 'Choose picture';
   source.editor.disabled = finished.editor.disabled = working;
   apply.hidden = !finished.editor.active;
   apply.disabled = working;
-  enhance.disabled = quick.disabled = working || !picked;
+  enhance.disabled = working || !(picked || batch);
+  enhance.textContent = batch ? `Enhance and save all (${batch.names.length})` : 'Enhance';
+  quick.disabled = working || !picked;
+  quick.hidden = batch !== null;
   compare.disabled = working;
   save.disabled = working || saved;
   save.textContent = saved ? 'Saved ✓' : 'Save copy';
@@ -138,20 +145,35 @@ async function work(action: () => Promise<void>) {
   render();
 }
 
-choose.addEventListener('click', () =>
-  work(async () => {
-    const picture = await invoke<Picked | null>('choose');
-    // null: the picker was closed, so keep what was there.
-    if (!picture) return;
-    state.picked = true;
-    state.latest = null;
-    $('name').textContent = picture.name;
-    source.editor.reset();
-    finished.editor.reset();
-    source.set(picture.preview);
-    $('source').hidden = false;
-  }),
-);
+/** Shows what was opened. null: nothing was, so keep what was there. */
+function opened(what: Opened | null) {
+  if (!what) return;
+  state.latest = null;
+  source.editor.reset();
+  finished.editor.reset();
+  state.picked = 'picture' in what;
+  state.batch = null;
+  Batch.hide();
+  if ('picture' in what) {
+    $('name').textContent = what.picture.name;
+    source.set(what.picture.preview);
+  } else {
+    state.batch = new Batch(what.batch);
+  }
+  $('source').hidden = !state.picked;
+}
+
+for (const [button, which] of [
+  [choose, 'one'],
+  [several, 'several'],
+  [folder, 'folder'],
+] as const) {
+  button.addEventListener('click', () =>
+    work(async () => opened(await invoke<Opened | null>('choose', { which }))),
+  );
+}
+
+invoke<{ folders: boolean }>('platform').then(({ folders }) => (folder.hidden = !folders), fail);
 
 model.addEventListener('change', () => {
   $('denoise-row').hidden = model.value !== 'general';
@@ -244,7 +266,18 @@ function step(command: 'enhance' | 'repeat' | 'decimate' | 'apply') {
   });
 }
 
-enhance.addEventListener('click', () => step('enhance'));
+/** Enhances every picture of the batch and saves each. */
+function runBatch(batch: Batch) {
+  return work(async () => {
+    batch.clear();
+    show('Preparing…', true);
+    batch.finish(await invoke<Summary>('run_batch', { request: request() }));
+  });
+}
+
+enhance.addEventListener('click', () =>
+  state.batch ? runBatch(state.batch) : step('enhance'),
+);
 repeat.addEventListener('click', () => step('repeat'));
 decimate.addEventListener('click', () => step('decimate'));
 apply.addEventListener('click', () => step('apply'));
@@ -271,7 +304,7 @@ save.addEventListener('click', () =>
     try {
       const path = await invoke<string>('save', { edits: finished.editor.edits });
       state.saved = true;
-      outcome.textContent = `Saved a copy:\n${path.replace('/storage/emulated/0/', '')}`;
+      outcome.textContent = `Saved a copy:\n${place(path)}`;
     } catch (error) {
       outcome.textContent = 'Not saved yet.';
       throw error;
@@ -302,8 +335,15 @@ listen<string>('starting', ({ payload }) => {
 listen<[number, number]>('progress', ({ payload: [done, total] }) => {
   bar.style.width = `${(done / total) * 100}%`;
   const left = ((performance.now() - started) / 1000 / done) * (total - done);
-  activity.textContent = `${Math.floor((done / total) * 100)}% · ${duration(left)} left · ${device}`;
+  activity.textContent = [
+    ...(state.batch ? [state.batch.position] : []),
+    `${Math.floor((done / total) * 100)}%`,
+    `${duration(left)} left`,
+    device,
+  ].join(' · ');
 });
+
+listen<News>('batch', ({ payload }) => state.batch?.tell(payload));
 
 const sky = $<HTMLCanvasElement>('stars');
 drawStars(sky);

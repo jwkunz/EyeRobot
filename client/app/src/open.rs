@@ -1,0 +1,223 @@
+//! Opening pictures: from the pickers, and from whatever else hands the app files.
+use std::{fs, path::Path};
+
+use eyerobot_engine::{decode, job};
+use serde::Serialize;
+use tauri::{AppHandle, Manager, State, Wry};
+use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath, PickerMode};
+use tauri_plugin_fs::FsExt;
+
+use crate::{claim, show, work_dir, Base, Jobs, Source, PREVIEW_SIDE};
+
+#[derive(Serialize)]
+pub struct Picked {
+    name: String,
+    /// The picture as a data URL, to show it.
+    preview: String,
+}
+
+/// The kind of picture, judged by its first bytes: (MIME subtype, extension).
+fn kind(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
+    if bytes.starts_with(b"\x89PNG") {
+        Some(("png", "png"))
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some(("jpeg", "jpg"))
+    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
+        Some(("webp", "webp"))
+    } else {
+        None
+    }
+}
+
+/// A file name for the picked picture, without an extension. Android hands over
+/// an address rather than a name, whose last number or word will do.
+fn stem(file: &FilePath) -> String {
+    let text = match file {
+        FilePath::Path(path) => path
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+        FilePath::Url(url) => {
+            let last = url.path().rsplit('/').next().unwrap_or_default();
+            // "image%3A12345" means "image:12345".
+            let last = last.rsplit("%3A").next().unwrap_or_default();
+            Path::new(last)
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        }
+    };
+    let clean: String = text
+        .chars()
+        .map(|c| if c == '/' || c == '%' { '-' } else { c })
+        .collect();
+    let clean = job::short_stem(&clean).to_owned();
+    if clean.is_empty() {
+        "picture".into()
+    } else {
+        clean
+    }
+}
+
+/// The system's file picker, showing pictures.
+fn picker(app: &AppHandle) -> FileDialogBuilder<Wry> {
+    app.dialog()
+        .file()
+        .add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])
+        .set_picker_mode(PickerMode::Image)
+}
+
+/// Reads a picture natively. (The web view on Android can be refused when it reads
+/// a picked file itself.) Returns its contents and a file name for it, whose
+/// extension matches the contents.
+pub fn read_picture(app: &AppHandle, file: &FilePath) -> Result<(Vec<u8>, String), String> {
+    let bytes = app
+        .fs()
+        .read(file.clone())
+        .map_err(|e| format!("could not read that picture: {e}"))?;
+    let (_, extension) = kind(&bytes)
+        .ok_or("that is not a PNG, JPEG or WebP picture (HEIC is not supported yet)")?;
+    let name = format!("{}.{extension}", stem(file));
+    Ok((bytes, name))
+}
+
+/// Forgets the chosen picture or batch and everything made from it.
+pub fn forget(app: &AppHandle, jobs: &Jobs) -> Result<(), String> {
+    *jobs.ready.lock().map_err(|e| e.to_string())? = None;
+    *jobs.picked.lock().map_err(|e| e.to_string())? = None;
+    *jobs.before.lock().map_err(|e| e.to_string())? = None;
+    *jobs.after.lock().map_err(|e| e.to_string())? = None;
+    *jobs.reference.lock().map_err(|e| e.to_string())? = None;
+    jobs.batch.lock().map_err(|e| e.to_string())?.clear();
+    let _ = fs::remove_dir_all(work_dir(app)?);
+    Ok(())
+}
+
+/// Makes `file` the chosen picture.
+fn open_picture(app: &AppHandle, jobs: &Jobs, file: FilePath) -> Result<Picked, String> {
+    // If this one cannot be read, what was there stays.
+    let (bytes, name) = read_picture(app, &file)?;
+    // Decode it now: the preview then shows exactly what will be edited.
+    let trial = work_dir(app)?.join("trial");
+    fs::create_dir_all(&trial).map_err(|e| e.to_string())?;
+    let copy = trial.join(&name);
+    fs::write(&copy, &bytes).map_err(|e| e.to_string())?;
+    let picture = decode::load(&copy);
+    let _ = fs::remove_dir_all(&trial);
+    let picture = picture.map_err(|e| e.to_string())?;
+    let size = (picture.rgb.width, picture.rgb.height);
+    let base = Base::new(picture.thumbnail(PREVIEW_SIDE).map_err(|e| e.to_string())?)?;
+    let preview = show(&base.small)?;
+    // A result belongs to the picture it came from.
+    forget(app, jobs)?;
+    *jobs.before.lock().map_err(|e| e.to_string())? = Some(base);
+    *jobs.picked.lock().map_err(|e| e.to_string())? = Some(Source {
+        file,
+        name: name.clone(),
+        bytes,
+        size,
+    });
+    Ok(Picked { name, preview })
+}
+
+/// What opening some files led to: one picture to work on, or a batch.
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Opened {
+    Picture(Picked),
+    /// The names of the pictures waiting.
+    Batch(Vec<String>),
+}
+
+/// Opens what the user chose: one file is worked on by itself, several form a
+/// batch. Folders stand for the pictures in them.
+pub fn open_files(app: &AppHandle, files: Vec<FilePath>) -> Result<Option<Opened>, String> {
+    let jobs: State<Jobs> = app.state();
+    let _busy = claim(&jobs)?;
+    let mut all = Vec::new();
+    for file in files {
+        match &file {
+            FilePath::Path(path) if path.is_dir() => {
+                let found =
+                    job::pictures_in(path).map_err(|e| format!("{}: {e}", path.display()))?;
+                if found.is_empty() {
+                    return Err(format!("there are no pictures in {}", path.display()));
+                }
+                all.extend(found.into_iter().map(FilePath::Path));
+            }
+            _ => all.push(file),
+        }
+    }
+    match all.len() {
+        0 => Ok(None),
+        1 => open_picture(app, &jobs, all.remove(0)).map(|p| Some(Opened::Picture(p))),
+        _ => {
+            let names = all.iter().map(display_name).collect();
+            forget(app, &jobs)?;
+            *jobs.batch.lock().map_err(|e| e.to_string())? = all;
+            Ok(Some(Opened::Batch(names)))
+        }
+    }
+}
+
+/// How a batch lists a picture before it is read.
+fn display_name(file: &FilePath) -> String {
+    match file {
+        FilePath::Path(path) => path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+        FilePath::Url(_) => stem(file),
+    }
+}
+
+/// Shows the file picker for one picture.
+fn pick(app: &AppHandle) -> Result<Option<Opened>, String> {
+    match picker(app).blocking_pick_file() {
+        Some(file) => open_files(app, vec![file]),
+        None => Ok(None),
+    }
+}
+
+/// Shows the file picker for several pictures.
+fn pick_several(app: &AppHandle) -> Result<Option<Opened>, String> {
+    open_files(app, picker(app).blocking_pick_files().unwrap_or_default())
+}
+
+/// Shows the folder picker. Android has none.
+fn pick_folder(app: &AppHandle) -> Result<Option<Opened>, String> {
+    #[cfg(not(target_os = "android"))]
+    let folder = app.dialog().file().blocking_pick_folder();
+    #[cfg(target_os = "android")]
+    let folder: Option<FilePath> = None;
+    open_files(app, folder.into_iter().collect())
+}
+
+/// Which of the pickers to show: "one", "several" or "folder".
+#[tauri::command]
+pub async fn choose(app: AppHandle, which: String) -> Result<Option<Opened>, String> {
+    tauri::async_runtime::spawn_blocking(move || match which.as_str() {
+        "several" => pick_several(&app),
+        "folder" => pick_folder(&app),
+        _ => pick(&app),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// What this system offers, which decides what the user interface shows.
+#[derive(Serialize)]
+pub struct Platform {
+    /// Whether a whole folder can be chosen.
+    folders: bool,
+}
+
+#[tauri::command]
+pub fn platform() -> Platform {
+    Platform {
+        folders: !cfg!(target_os = "android"),
+    }
+}

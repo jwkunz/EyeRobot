@@ -1,6 +1,8 @@
 //! The Tauri shell: picks a picture, runs the engine and, when asked, saves the
 //! result or puts it in place of the original. A first prototype.
+mod batch;
 mod media;
+mod open;
 
 use std::{
     fs,
@@ -14,7 +16,7 @@ use std::{
 
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use eyerobot_engine::{
-    bench, cpu_threads, decode,
+    bench, cpu_threads,
     device::State as Devices,
     edit::{self, Edits},
     encode::{self, Extras, Format},
@@ -22,12 +24,11 @@ use eyerobot_engine::{
     job::{self, Event, Settings},
     models::{self, Choice},
     rows::{Buffer, Thumbnail},
-    Device, Rgb,
+    Device, Error, Rgb,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_dialog::{DialogExt, FilePath, PickerMode};
-use tauri_plugin_fs::FsExt;
+use tauri_plugin_dialog::FilePath;
 
 /// The longer side of the picture shown for a result. Larger results are
 /// shrunk for the screen; the saved file is always full size.
@@ -100,6 +101,8 @@ struct Jobs {
     /// The picture as it went into the first enhancement, reshaped along with
     /// the result, so that the two can be compared point for point.
     reference: Mutex<Option<Arc<Thumbnail>>>,
+    /// The pictures of a batch, if several were chosen.
+    batch: Mutex<Vec<FilePath>>,
 }
 
 #[derive(Deserialize)]
@@ -131,105 +134,69 @@ struct Finished {
     notes: Vec<String>,
 }
 
-#[derive(Serialize)]
-struct Picked {
-    name: String,
-    /// The picture as a data URL, to show it.
-    preview: String,
-}
-
-/// The kind of picture, judged by its first bytes: (MIME subtype, extension).
-fn kind(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
-    if bytes.starts_with(b"\x89PNG") {
-        Some(("png", "png"))
-    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
-        Some(("jpeg", "jpg"))
-    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
-        Some(("webp", "webp"))
-    } else {
-        None
-    }
-}
-
-/// A file name for the picked picture, without an extension. Android hands over
-/// an address rather than a name, whose last number or word will do.
-fn stem(file: &FilePath) -> String {
-    let text = match file {
-        FilePath::Path(path) => path
-            .file_stem()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned(),
-        FilePath::Url(url) => {
-            let last = url.path().rsplit('/').next().unwrap_or_default();
-            // "image%3A12345" means "image:12345".
-            let last = last.rsplit("%3A").next().unwrap_or_default();
-            Path::new(last)
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned()
-        }
+/// Enhances one picture of a batch and puts it in the pictures folder.
+fn batch_one(
+    app: &AppHandle,
+    jobs: &Jobs,
+    request: &Request,
+    file: &FilePath,
+) -> Result<String, batch::Failure> {
+    let failed = batch::Failure::Failed;
+    let folder = work_dir(app).map_err(failed)?.join("batch");
+    let _ = fs::remove_dir_all(&folder);
+    let attempt = || {
+        let (bytes, name) = open::read_picture(app, file).map_err(failed)?;
+        fs::create_dir_all(&folder).map_err(|e| failed(e.to_string()))?;
+        let input = folder.join(name);
+        fs::write(&input, bytes).map_err(|e| failed(e.to_string()))?;
+        let mut settings =
+            settings(request, Edits::default(), folder.join("out")).map_err(failed)?;
+        // Straight to the picture's own format, with nothing to show.
+        (settings.format, settings.preview) = (None, None);
+        let mut notes = Vec::new();
+        let outcome = job::enhance_file(
+            &input,
+            &settings,
+            &mut devices(app),
+            &jobs.cancel,
+            &mut relay(app, &mut notes),
+        )
+        .map_err(|e| match e {
+            Error::Cancelled => batch::Failure::Cancelled,
+            other => failed(other.to_string()),
+        })?;
+        let to = results_dir(app).map_err(failed)?;
+        let saved = copy_as_new(&outcome.output, &to).map_err(failed)?;
+        notes.insert(0, saved.display().to_string());
+        Ok(notes.join("\n"))
     };
-    let clean: String = text
-        .chars()
-        .map(|c| if c == '/' || c == '%' { '-' } else { c })
-        .collect();
-    let clean = job::short_stem(&clean).to_owned();
-    if clean.is_empty() {
-        "picture".into()
-    } else {
-        clean
-    }
+    let outcome = attempt();
+    let _ = fs::remove_dir_all(&folder);
+    outcome
 }
 
-/// Shows the system's file picker and reads the chosen picture natively. (The
-/// web view on Android can be refused when it reads a picked file itself.)
-fn pick(app: &AppHandle) -> Result<Option<Picked>, String> {
-    let chosen = app
-        .dialog()
-        .file()
-        .add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])
-        .set_picker_mode(PickerMode::Image)
-        .blocking_pick_file();
-    let Some(file) = chosen else {
-        return Ok(None);
-    };
-    let bytes = app
-        .fs()
-        .read(file.clone())
-        .map_err(|e| format!("could not read that picture: {e}"))?;
-    let (_, extension) = kind(&bytes)
-        .ok_or("that is not a PNG, JPEG or WebP picture (HEIC is not supported yet)")?;
-    let name = format!("{}.{extension}", stem(&file));
+/// Enhances and saves every picture of the batch.
+fn run_whole_batch(app: &AppHandle, request: &Request) -> Result<batch::Summary, String> {
     let jobs: State<Jobs> = app.state();
-    // A result belongs to the picture it came from.
-    *jobs.ready.lock().map_err(|e| e.to_string())? = None;
-    let _ = fs::remove_dir_all(work_dir(app)?);
-    // Decode it now: the preview then shows exactly what will be edited.
-    let folder = work_dir(app)?.join("original");
-    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    let copy = folder.join(&name);
-    fs::write(&copy, &bytes).map_err(|e| e.to_string())?;
-    let picture = decode::load(&copy).map_err(|e| e.to_string())?;
-    let size = (picture.rgb.width, picture.rgb.height);
-    let base = Base::new(picture.thumbnail(PREVIEW_SIDE).map_err(|e| e.to_string())?)?;
-    let preview = show(&base.small)?;
-    *jobs.before.lock().map_err(|e| e.to_string())? = Some(base);
-    *jobs.after.lock().map_err(|e| e.to_string())? = None;
-    *jobs.reference.lock().map_err(|e| e.to_string())? = None;
-    *jobs.picked.lock().map_err(|e| e.to_string())? = Some(Source {
-        file,
-        name: name.clone(),
-        bytes,
-        size,
-    });
-    Ok(Some(Picked { name, preview }))
+    let _busy = claim(&jobs)?;
+    jobs.cancel.store(false, Ordering::Relaxed);
+    let files = jobs.batch.lock().map_err(|e| e.to_string())?.clone();
+    if files.is_empty() {
+        return Err("choose some pictures first".into());
+    }
+    Ok(batch::run(
+        files.len(),
+        &jobs.cancel,
+        |index| batch_one(app, &jobs, request, &files[index]),
+        |news| {
+            let _ = app.emit("batch", news);
+        },
+    ))
 }
 
 #[tauri::command]
-async fn choose(app: AppHandle) -> Result<Option<Picked>, String> {
-    tauri::async_runtime::spawn_blocking(move || pick(&app))
+async fn run_batch(app: AppHandle, request: Request) -> Result<batch::Summary, String> {
+    tauri::async_runtime::spawn_blocking(move || run_whole_batch(&app, &request))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -240,7 +207,11 @@ fn results_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let pictures = if cfg!(target_os = "android") {
         PathBuf::from("/storage/emulated/0/Pictures")
     } else {
-        app.path().picture_dir().map_err(|e| e.to_string())?
+        // A system need not say where pictures go; then it is the usual place.
+        app.path()
+            .picture_dir()
+            .or_else(|_| app.path().home_dir().map(|home| home.join("Pictures")))
+            .map_err(|e| format!("no folder for pictures: {e}"))?
     };
     Ok(pictures.join("EyeRobot"))
 }
@@ -805,7 +776,9 @@ pub fn run() {
         .plugin(media::init())
         .manage(Jobs::default())
         .invoke_handler(tauri::generate_handler![
-            choose,
+            open::choose,
+            open::platform,
+            run_batch,
             enhance,
             repeat,
             decimate,

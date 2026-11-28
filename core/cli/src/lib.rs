@@ -2,9 +2,8 @@
 //! desktop app can offer the same command.
 use std::{
     ffi::OsString,
-    fs,
     io::{IsTerminal, Write},
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -18,7 +17,7 @@ use eyerobot_engine::{
     device::{Preference, State},
     encode::Format,
     gpu_memory_mib, gpus,
-    job::{self, Event, Settings, NAME_MARK},
+    job::{self, Event, Settings},
     models::{Choice, DEFAULT_DENOISE},
     Error,
 };
@@ -148,31 +147,20 @@ fn expand(inputs: &[PathBuf]) -> (Vec<PathBuf>, bool) {
             files.push(input.clone());
             continue;
         }
-        let entries = match fs::read_dir(input) {
-            Ok(entries) => entries,
+        let found = match job::pictures_in(input) {
+            Ok(found) => found,
             Err(error) => {
                 eprintln!("{}: {error}", input.display());
                 complete = false;
                 continue;
             }
         };
-        let mut found: Vec<PathBuf> = entries
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_file() && Format::from_path(p).is_some() && !is_result(p))
-            .collect();
-        found.sort();
         if found.is_empty() {
             eprintln!("{}: no pictures to enhance", input.display());
         }
         files.extend(found);
     }
     (files, complete)
-}
-
-fn is_result(path: &Path) -> bool {
-    path.file_name()
-        .is_some_and(|n| n.to_string_lossy().contains(NAME_MARK))
 }
 
 fn duration(seconds: f64) -> String {
@@ -276,6 +264,7 @@ fn enhance(options: Enhance) -> i32 {
 mod tests {
     use super::*;
     use clap::CommandFactory;
+    use std::fs;
 
     #[test]
     fn the_arguments_are_consistent() {

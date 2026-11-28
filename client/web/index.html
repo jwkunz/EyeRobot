@@ -25,6 +25,14 @@
 
       <section class="panel">
         <button id="choose" class="wide">Choose picture</button>
+        <div class="choosers">
+          <button id="choose-several">Several pictures</button>
+          <button id="choose-folder" hidden>A folder</button>
+        </div>
+        <div id="batch" hidden>
+          <p id="batch-summary" role="status"></p>
+          <ol id="batch-list"></ol>
+        </div>
         <figure id="source" hidden>
           <button class="picture" aria-label="Zoom in on the original">
             <img id="original" alt="The chosen picture" />

@@ -397,6 +397,63 @@ figcaption span:last-child {
   padding-inline: 0.4rem;
 }
 
+.choosers {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.choosers button {
+  flex: 1;
+  min-height: 2.6rem;
+}
+
+#batch-summary {
+  margin: 0.9rem 0 0.5rem;
+  color: var(--dim);
+  font-size: 0.85rem;
+}
+
+#batch-list {
+  max-height: 45vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+
+#batch-list li {
+  padding: 0.55rem 0.8rem;
+  border-left: 3px solid transparent;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+#batch-list li + li {
+  border-top: 1px solid var(--edge);
+}
+
+#batch-list small {
+  display: block;
+  color: var(--dim);
+  white-space: pre-wrap;
+}
+
+#batch-list li[data-state='working'] {
+  border-left-color: var(--cyan);
+  background: rgb(56 225 255 / 0.1);
+}
+
+#batch-list li[data-state='saved'] {
+  border-left-color: var(--violet);
+}
+
+#batch-list li[data-state='failed'] {
+  border-left-color: var(--magenta);
+}
+
 /* For work whose length is not known. */
 #bar.unknown {
   width: 100%;

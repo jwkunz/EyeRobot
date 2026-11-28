@@ -470,6 +470,24 @@ pub fn tiles(width: usize, height: usize, side: usize) -> usize {
 /// The part of an output's name that marks it as EyeRobot's.
 pub const NAME_MARK: &str = "-eyerobot-";
 
+/// Whether EyeRobot made this file, judging by its name.
+fn is_result(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|n| n.to_string_lossy().contains(NAME_MARK))
+}
+
+/// The pictures directly inside a folder, in name order. Earlier results found
+/// there are left out, so that a folder can be run again.
+pub fn pictures_in(folder: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut found: Vec<PathBuf> = fs::read_dir(folder)?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|p| p.is_file() && Format::from_path(p).is_some() && !is_result(p))
+        .collect();
+    found.sort();
+    Ok(found)
+}
+
 /// The most of an input's name, in bytes, that is carried into other names. File
 /// names are limited to 255 bytes, and a suffix has to fit too.
 const MAX_STEM: usize = 120;
