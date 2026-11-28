@@ -40,8 +40,12 @@ progress bar shows the time remaining. **Cancel** stops after the current piece.
 The first run with each model can pause at *Preparing…* while EyeRobot measures
 whether your processor or graphics chip is faster.
 
-**Keep the app open while it works.** On a phone, the screen stays on; switching
-to another app may slow the job or let Android stop it.
+**On a phone you can leave while it works.** Switch to another app or turn the
+screen off: the job carries on, a notification shows how far it has got, and
+another tells you when it is done. The first time, Android asks whether EyeRobot
+may show notifications; the job runs either way. While the app is in view the
+screen stays on, which is the fastest way to run. Swiping EyeRobot away from the
+recent apps ends it.
 
 ## 4. Look and save
 

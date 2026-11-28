@@ -79,6 +79,11 @@ mod platform {
         Err("sharing is for the Android app".into())
     }
 
+    /// A desktop lets a program run in the background by itself.
+    pub fn working(_: &AppHandle, _: &str, _: usize, _: usize) {}
+
+    pub fn idle(_: &AppHandle, _: Option<&str>) {}
+
     /// A file's name is in its path.
     pub fn name(_: &AppHandle, _: &FilePath) -> Option<String> {
         None
@@ -201,6 +206,35 @@ mod platform {
             .map_err(|e| e.to_string())
     }
 
+    #[derive(Serialize)]
+    struct Progress<'a> {
+        text: &'a str,
+        done: usize,
+        total: usize,
+    }
+
+    #[derive(Serialize)]
+    struct End<'a> {
+        summary: Option<&'a str>,
+    }
+
+    /// Starts the foreground service, or updates its notification. A failure
+    /// only loses the notification, so it is not passed on.
+    pub fn working(app: &AppHandle, text: &str, done: usize, total: usize) {
+        let _ = app
+            .state::<Handle>()
+            .0
+            .run_mobile_plugin::<Done>("working", Progress { text, done, total });
+    }
+
+    /// Ends the service. `summary` is announced if the app is out of sight.
+    pub fn idle(app: &AppHandle, summary: Option<&str>) {
+        let _ = app
+            .state::<Handle>()
+            .0
+            .run_mobile_plugin::<Done>("idle", End { summary });
+    }
+
     /// The file name behind an address, if its provider tells.
     pub fn name(app: &AppHandle, source: &FilePath) -> Option<String> {
         let request = Target { uri: uri(source) };
@@ -249,4 +283,4 @@ mod platform {
     }
 }
 
-pub use platform::{init, name, replace, replace_problem, share, shared};
+pub use platform::{idle, init, name, replace, replace_problem, share, shared, working};

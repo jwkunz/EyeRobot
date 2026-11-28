@@ -1,5 +1,6 @@
 //! The Tauri shell: picks a picture, runs the engine and, when asked, saves the
 //! result or puts it in place of the original. A first prototype.
+mod background;
 mod batch;
 #[cfg(not(target_os = "android"))]
 pub mod desktop;
@@ -144,11 +145,12 @@ fn batch_one(
     jobs: &Jobs,
     request: &Request,
     file: &FilePath,
+    background: &mut background::Job,
 ) -> Result<String, batch::Failure> {
     let failed = batch::Failure::Failed;
     let folder = work_dir(app).map_err(failed)?.join("batch");
     let _ = fs::remove_dir_all(&folder);
-    let attempt = || {
+    let mut attempt = || {
         let (bytes, name) = open::read_picture(app, file).map_err(failed)?;
         fs::create_dir_all(&folder).map_err(|e| failed(e.to_string()))?;
         let input = folder.join(name);
@@ -163,7 +165,7 @@ fn batch_one(
             &settings,
             &mut devices(app),
             &jobs.cancel,
-            &mut relay(app, &mut notes),
+            &mut relay(app, &mut notes, Some(background)),
         )
         .map_err(|e| match e {
             Error::Cancelled => batch::Failure::Cancelled,
@@ -188,14 +190,23 @@ fn run_whole_batch(app: &AppHandle, request: &Request) -> Result<batch::Summary,
     if files.is_empty() {
         return Err("choose some pictures first".into());
     }
-    Ok(batch::run(
+    let mut background = background::Job::start(app, "Starting a batch");
+    let summary = batch::run(
         files.len(),
         &jobs.cancel,
-        |index| batch_one(app, &jobs, request, &files[index]),
+        |index| {
+            background.part(format!("Picture {} of {}", index + 1, files.len()));
+            batch_one(app, &jobs, request, &files[index], &mut background)
+        },
         |news| {
             let _ = app.emit("batch", news);
         },
-    ))
+    );
+    // Someone who stopped the batch needs no telling.
+    if summary.cancelled == 0 {
+        background.finish(summary.announcement());
+    }
+    Ok(summary)
 }
 
 #[tauri::command]
@@ -352,7 +363,11 @@ fn begin(app: &AppHandle, jobs: &Jobs) -> Result<Ready, String> {
 }
 
 /// Passes news from a running job on to the user interface, keeping warnings.
-fn relay<'a>(app: &'a AppHandle, notes: &'a mut Vec<String>) -> impl FnMut(Event) + 'a {
+fn relay<'a, 'job: 'a>(
+    app: &'a AppHandle,
+    notes: &'a mut Vec<String>,
+    mut job: Option<&'a mut background::Job<'job>>,
+) -> impl FnMut(Event) + use<'a, 'job> {
     move |event| match event {
         Event::Warning(note) => notes.push(note.to_owned()),
         Event::Starting { device, .. } => {
@@ -360,6 +375,9 @@ fn relay<'a>(app: &'a AppHandle, notes: &'a mut Vec<String>) -> impl FnMut(Event
         }
         Event::Progress { done, total } => {
             let _ = app.emit("progress", (done, total));
+            if let Some(job) = &mut job {
+                job.progress(done, total);
+            }
         }
     }
 }
@@ -401,6 +419,14 @@ fn run_step(app: &AppHandle, step: Step) -> Result<Finished, String> {
     let number = jobs.count.fetch_add(1, Ordering::Relaxed);
     let folder = work_dir(app)?.join(format!("step-{number}"));
 
+    let mut background = background::Job::start(
+        app,
+        match step {
+            Step::Enhance(_) | Step::Repeat(_) => "Enhancing a picture",
+            Step::Decimate => "Decimating a picture",
+            Step::Apply(_) => "Applying edits",
+        },
+    );
     let mut notes = Vec::new();
     let mut labels = Vec::new();
     let outcome = match &step {
@@ -421,7 +447,7 @@ fn run_step(app: &AppHandle, step: Step) -> Result<Finished, String> {
                 &settings(request, edits, folder.clone())?,
                 &mut devices(app),
                 &jobs.cancel,
-                &mut relay(app, &mut notes),
+                &mut relay(app, &mut notes, Some(&mut background)),
             )
         }
         Step::Decimate => {
@@ -437,6 +463,9 @@ fn run_step(app: &AppHandle, step: Step) -> Result<Finished, String> {
         Ok(outcome) => outcome,
         Err(error) => {
             let _ = fs::remove_dir_all(&folder);
+            if !matches!(error, Error::Cancelled) {
+                background.finish(format!("A picture could not be finished: {error}"));
+            }
             return Err(error.to_string());
         }
     };
@@ -495,6 +524,7 @@ fn run_step(app: &AppHandle, step: Step) -> Result<Finished, String> {
     if let Some(old) = previous.and_then(|p| p.working.parent().map(Path::to_owned)) {
         let _ = fs::remove_dir_all(old);
     }
+    background.finish("Your picture is ready.".into());
     Ok(finished)
 }
 
@@ -708,7 +738,7 @@ fn run_sample(app: &AppHandle, request: &Request, x: f32, y: f32) -> Result<Samp
         (x, y),
         &mut devices(app),
         &jobs.cancel,
-        &mut relay(app, &mut notes),
+        &mut relay(app, &mut notes, None),
     );
     let _ = fs::remove_dir_all(&folder);
     let sample = sample.map_err(|e| e.to_string())?;

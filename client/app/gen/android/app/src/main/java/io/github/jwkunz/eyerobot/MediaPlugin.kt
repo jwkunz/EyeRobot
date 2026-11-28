@@ -1,19 +1,27 @@
 package io.github.jwkunz.eyerobot
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ContentUris
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.webkit.WebView
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import app.tauri.Logger
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -34,6 +42,19 @@ class ReplaceArgs {
   lateinit var uri: String
   lateinit var result: String
   lateinit var original: String
+}
+
+@InvokeArg
+class ProgressArgs {
+  var text: String = ""
+  var done: Int = 0
+  var total: Int = 0
+}
+
+@InvokeArg
+class EndArgs {
+  /** How the job ended; nothing if the user stopped it. */
+  var summary: String? = null
 }
 
 @InvokeArg
@@ -91,6 +112,75 @@ class MediaPlugin(private val activity: Activity) : Plugin(activity) {
     }
     return streams.filter {
       it.scheme == "content" && it.authority?.startsWith(activity.packageName) != true
+    }
+  }
+
+  /** Back in sight, so a "finished" notification has done its work. */
+  override fun onResume(activity: AppCompatActivity) {
+    JobService.dismiss(activity)
+  }
+
+  /** A job begins, or reports how far it has got. */
+  @Command
+  fun working(invoke: Invoke) {
+    val args = invoke.parseArgs(ProgressArgs::class.java)
+    activity.runOnUiThread {
+      JobService.latest = args.text
+      JobService.done = args.done
+      JobService.total = args.total
+      if (JobService.active) {
+        JobService.update(activity)
+      } else {
+        start()
+      }
+      invoke.resolve(JSObject())
+    }
+  }
+
+  private fun start() {
+    // Kept on while in sight, as a sleeping screen slows the work.
+    activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) !=
+      PackageManager.PERMISSION_GRANTED
+    ) {
+      // Refusing only hides the notification; the job runs either way.
+      ActivityCompat.requestPermissions(
+        activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1
+      )
+    }
+    try {
+      ContextCompat.startForegroundService(activity, Intent(activity, JobService::class.java))
+      JobService.active = true
+    } catch (e: Exception) {
+      // Android may refuse, when the app is already out of sight. The job still
+      // runs, as it did before there was a service.
+      Logger.error("EyeRobot could not start its service: ${e.message}")
+    }
+  }
+
+  /** The job has ended. */
+  @Command
+  fun idle(invoke: Invoke) {
+    val args = invoke.parseArgs(EndArgs::class.java)
+    activity.runOnUiThread {
+      activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+      if (JobService.active) {
+        JobService.active = false
+        try {
+          // Sent as a start, so that it arrives after the one that began the job.
+          activity.startService(
+            Intent(activity, JobService::class.java).setAction(JobService.STOP)
+          )
+        } catch (e: Exception) {
+          activity.stopService(Intent(activity, JobService::class.java))
+        }
+      }
+      val visible = (activity as ComponentActivity)
+        .lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+      val summary = args.summary
+      if (summary != null && !visible) JobService.announce(activity, summary)
+      invoke.resolve(JSObject())
     }
   }
 

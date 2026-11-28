@@ -34,5 +34,10 @@ you to uninstall first.
 ## Permissions
 
 EyeRobot asks for **no network access**: it cannot send anything anywhere. You
-choose each picture through Android's own picker, so the app sees only what you
-pick. Replacing an original asks for your permission each time.
+choose each picture through Android's own picker, or share it to EyeRobot, so the
+app sees only what you hand it. Replacing an original asks for your permission
+each time.
+
+To finish long jobs while you do something else, it runs a *foreground service*
+and keeps the processor awake until the job ends. Android asks whether it may
+show **notifications**, for progress; you can refuse.

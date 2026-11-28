@@ -30,6 +30,18 @@ pub struct Summary {
     pub cancelled: usize,
 }
 
+impl Summary {
+    /// How a finished batch is announced.
+    pub fn announcement(&self) -> String {
+        let pictures = |n| format!("{n} {}", if n == 1 { "picture" } else { "pictures" });
+        let saved = format!("{} saved to Pictures/EyeRobot", pictures(self.saved));
+        match self.failed {
+            0 => format!("{saved}."),
+            failed => format!("{saved}, {} failed.", pictures(failed)),
+        }
+    }
+}
+
 /// Does `count` pictures in turn. `one` returns where a picture was saved.
 pub fn run(
     count: usize,
@@ -105,6 +117,23 @@ mod tests {
                 (2, "working"),
                 (2, "saved")
             ]
+        );
+    }
+
+    #[test]
+    fn a_batch_is_announced_in_words() {
+        let summary = |saved, failed| Summary {
+            saved,
+            failed,
+            cancelled: 0,
+        };
+        assert_eq!(
+            summary(1, 0).announcement(),
+            "1 picture saved to Pictures/EyeRobot."
+        );
+        assert_eq!(
+            summary(0, 2).announcement(),
+            "0 pictures saved to Pictures/EyeRobot, 2 pictures failed."
         );
     }
 

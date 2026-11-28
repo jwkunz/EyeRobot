@@ -49,7 +49,7 @@ closed mid-run), EyeRobot stops using it. To let it try again:
 
 ## Not yet available
 
-Video, HEIC, and keeping a job running reliably in the background.
+Video and HEIC.
 
 ## Privacy
 

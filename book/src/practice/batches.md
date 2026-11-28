@@ -25,6 +25,9 @@ Pictures are done one after another. The list shows where each one stands.
 The adjustment tools, quick preview, repeat and replacing work on one picture at
 a time; choose a single picture to use them.
 
+On Android a batch carries on if you leave the app, and a notification reports
+progress. Android allows an app about six hours of such background work a day.
+
 A batch takes the sum of its pictures' times, so try the settings on one with
 [Quick preview](first-enhancement.md#2-try-it-on-one-spot) first. The
 [`eyerobot` command](command-line.md) also handles whole folders.
