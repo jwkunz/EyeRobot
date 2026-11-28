@@ -483,6 +483,74 @@ dialog::backdrop {
   pointer-events: none;
 }
 
+#under {
+  position: absolute;
+  inset: 0;
+  /* Hides the later picture, also behind transparent parts of this one. */
+  background: #010207;
+  pointer-events: none;
+}
+
+#zoomed-before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+}
+
+/* A wide strip to take hold of, with a thin line down its middle. */
+#divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 44px;
+  margin-left: -22px;
+  cursor: ew-resize;
+  background: linear-gradient(90deg, transparent 21px, var(--cyan) 21px 23px, transparent 23px);
+}
+
+#divider span {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  display: grid;
+  place-items: center;
+  color: #04061a;
+  background: var(--cyan);
+  border-radius: 50%;
+  box-shadow: 0 0 16px var(--cyan);
+}
+
+#divider:focus-visible span {
+  outline: 2px solid #fff;
+}
+
+.side {
+  position: absolute;
+  bottom: calc(max(env(safe-area-inset-bottom), 2.5rem) + 3.2rem);
+  padding: 0.25rem 0.7rem;
+  font-family: var(--display);
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: rgb(5 8 24 / 0.75);
+  border: 1px solid var(--edge);
+  border-radius: 1rem;
+  pointer-events: none;
+}
+
+#side-before {
+  left: 12px;
+}
+
+#side-after {
+  right: 12px;
+}
+
 #viewer p {
   position: absolute;
   left: 0;

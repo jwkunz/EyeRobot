@@ -28,7 +28,8 @@ tap **Enhance** to begin again.
 - **4× then ½ then ½** returns the picture to its original size with a cleaner
   look.
 - **4× then ½** gives a 2× result that is often tidier than choosing 2× directly.
-- Several rounds can drift towards a painted look. Compare as you go.
+- Several rounds can drift towards a painted look.
+  [Compare](saving.md#comparing-before-and-after) as you go.
 
 ## Limits
 

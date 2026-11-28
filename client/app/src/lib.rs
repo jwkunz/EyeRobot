@@ -95,6 +95,9 @@ struct Jobs {
     /// The chosen picture and the latest result, for previewing edits.
     before: Mutex<Option<Arc<Base>>>,
     after: Mutex<Option<Arc<Base>>>,
+    /// The picture as it went into the first enhancement, reshaped along with
+    /// the result, so that the two can be compared point for point.
+    reference: Mutex<Option<Arc<Thumbnail>>>,
 }
 
 #[derive(Deserialize)]
@@ -211,6 +214,7 @@ fn pick(app: &AppHandle) -> Result<Option<Picked>, String> {
     let preview = show(&base.small)?;
     *jobs.before.lock().map_err(|e| e.to_string())? = Some(base);
     *jobs.after.lock().map_err(|e| e.to_string())? = None;
+    *jobs.reference.lock().map_err(|e| e.to_string())? = None;
     *jobs.picked.lock().map_err(|e| e.to_string())? = Some(Source {
         file,
         name: name.clone(),
@@ -447,6 +451,22 @@ fn run_step(app: &AppHandle, step: Step) -> Result<Finished, String> {
     };
     let base = Base::new(outcome.preview.ok_or("no preview was made")?)?;
     let preview = show(&base.large)?;
+    // Enhancing starts a new comparison; reshaping the result reshapes the
+    // picture it is compared with.
+    let reference = match &step {
+        Step::Enhance(request) => {
+            let chosen = jobs.before.lock().map_err(|e| e.to_string())?.clone();
+            let chosen = chosen.ok_or("choose a picture first")?;
+            Some(edit::preview(&chosen.large, &request.edits, PREVIEW_SIDE))
+        }
+        Step::Apply(edits) => {
+            let old = jobs.reference.lock().map_err(|e| e.to_string())?.clone();
+            old.map(|old| edit::preview(&old, &edits.shape_only(), PREVIEW_SIDE))
+        }
+        Step::Repeat(_) | Step::Decimate => None,
+    }
+    .transpose()
+    .map_err(|e| e.to_string())?;
 
     ready.working = outcome.output;
     (ready.width, ready.height) = (outcome.width, outcome.height);
@@ -477,6 +497,9 @@ fn run_step(app: &AppHandle, step: Step) -> Result<Finished, String> {
     };
     *jobs.ready.lock().map_err(|e| e.to_string())? = Some(ready);
     *jobs.after.lock().map_err(|e| e.to_string())? = Some(base);
+    if let Some(reference) = reference {
+        *jobs.reference.lock().map_err(|e| e.to_string())? = Some(Arc::new(reference));
+    }
     // The step before is no longer needed.
     if let Some(old) = previous.and_then(|p| p.working.parent().map(Path::to_owned)) {
         let _ = fs::remove_dir_all(old);
@@ -578,6 +601,37 @@ async fn preview(
         .map_err(|e| e.to_string())?
 }
 
+#[derive(Serialize)]
+struct Comparison {
+    /// Both as data URLs, showing the same part of the picture.
+    before: String,
+    after: String,
+}
+
+/// The result, with `edits`, beside the picture it was made from.
+fn comparison(app: &AppHandle, edits: &Edits) -> Result<Comparison, String> {
+    let jobs: State<Jobs> = app.state();
+    let reference = jobs.reference.lock().map_err(|e| e.to_string())?.clone();
+    let after = jobs.after.lock().map_err(|e| e.to_string())?.clone();
+    let (Some(reference), Some(after)) = (reference, after) else {
+        return Err("there is no result to compare yet".into());
+    };
+    let side = |picture: &Thumbnail, edits: &Edits| {
+        show(&edit::preview(picture, edits, PREVIEW_SIDE).map_err(|e| e.to_string())?)
+    };
+    Ok(Comparison {
+        before: side(&reference, &edits.shape_only())?,
+        after: side(&after.large, edits)?,
+    })
+}
+
+#[tauri::command]
+async fn compare(app: AppHandle, edits: Edits) -> Result<Comparison, String> {
+    tauri::async_runtime::spawn_blocking(move || comparison(&app, &edits))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 async fn step(app: AppHandle, step: Step) -> Result<Finished, String> {
     tauri::async_runtime::spawn_blocking(move || run_step(&app, step))
         .await
@@ -658,7 +712,7 @@ pub fn run() {
         .plugin(media::init())
         .manage(Jobs::default())
         .invoke_handler(tauri::generate_handler![
-            choose, enhance, repeat, decimate, apply, preview, cancel, save, replace
+            choose, enhance, repeat, decimate, apply, preview, compare, cancel, save, replace
         ])
         .run(tauri::generate_context!())
         .expect("EyeRobot could not start");

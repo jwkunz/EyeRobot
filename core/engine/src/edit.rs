@@ -107,6 +107,18 @@ impl Edits {
             || (self.filter != Filter::None && self.strength > 0.0)
     }
 
+    /// Only the turning, flipping and cropping: what moves picture about. Another
+    /// version of the same picture given these stays aligned with it.
+    pub fn shape_only(&self) -> Edits {
+        Edits {
+            rotate: self.rotate,
+            flip_h: self.flip_h,
+            flip_v: self.flip_v,
+            crop: self.crop,
+            ..Edits::default()
+        }
+    }
+
     pub fn check(&self) -> Result<()> {
         let signed = [self.exposure, self.contrast, self.saturation, self.warmth];
         let unsigned = [self.strength, self.sharpen, self.noise];
@@ -609,6 +621,31 @@ mod tests {
             edits.size(image.width() as usize, image.height() as usize)
         );
         RgbImage::from_raw(w, h, rows::collect(&mut out).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn the_shape_of_edits_leaves_colour_and_detail_out() {
+        let edits = Edits {
+            rotate: 1,
+            flip_h: true,
+            crop: Some(Crop {
+                x: 0.1,
+                y: 0.2,
+                width: 0.5,
+                height: 0.5,
+            }),
+            exposure: 0.4,
+            filter: Filter::Sepia,
+            sharpen: 0.7,
+            ..Edits::default()
+        };
+        let shape = edits.shape_only();
+        assert_eq!(shape.size(40, 30), edits.size(40, 30));
+        assert_eq!(
+            (shape.rotate, shape.flip_h, shape.crop),
+            (1, true, edits.crop)
+        );
+        assert!(!shape.recolours() && shape.sharpen == 0.0);
     }
 
     #[test]

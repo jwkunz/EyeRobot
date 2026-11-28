@@ -20,7 +20,8 @@ Enhance pictures on your own device with
 - Repeat or decimate (halve) the result, keeping every step lossless.
 - Adjust before and after: crop, rotate, light and color, filters, sharpening and
   noise reduction.
-- Zoom, compare, save a copy or replace the original. Location data is removed.
+- Zoom, compare before and after with a slider, save a copy or replace the
+  original. Location data is removed.
 
 The desktop AppImage also works as a command:
 

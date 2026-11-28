@@ -86,6 +86,7 @@
           <div id="edit-after"></div>
         </figure>
         <div class="actions">
+          <button id="compare" class="wide">Compare before and after</button>
           <button id="apply" class="wide" hidden>Apply edits to result</button>
           <button id="save" class="primary wide">Save copy</button>
           <div class="pair">
@@ -145,9 +146,16 @@
 
     <div id="viewer" hidden>
       <img id="zoomed" alt="" draggable="false" />
+      <!-- When comparing: the earlier picture, shown left of the divider. -->
+      <div id="under" hidden><img id="zoomed-before" alt="" draggable="false" /></div>
+      <div id="divider" role="slider" aria-label="Comparison position" tabindex="0" hidden>
+        <span>◂▸</span>
+      </div>
+      <span id="side-before" class="side" hidden>Before</span>
+      <span id="side-after" class="side" hidden>After</span>
       <p id="viewer-title"></p>
       <button id="close" aria-label="Close">✕</button>
-      <p class="hint">Pinch or scroll to zoom · drag to move · double-tap to jump</p>
+      <p id="hint" class="hint"></p>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

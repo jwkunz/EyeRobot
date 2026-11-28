@@ -8,6 +8,7 @@ import { listen } from '@tauri-apps/api/event';
 
 import { Picture } from './picture';
 import { drawStars } from './stars';
+import { openViewer } from './viewer';
 
 interface Picked {
   name: string;
@@ -41,6 +42,7 @@ const save = $<HTMLButtonElement>('save');
 const apply = $<HTMLButtonElement>('apply');
 const repeat = $<HTMLButtonElement>('repeat');
 const decimate = $<HTMLButtonElement>('decimate');
+const compare = $<HTMLButtonElement>('compare');
 const replace = $<HTMLButtonElement>('replace');
 const confirmation = $<HTMLDialogElement>('confirm');
 const bar = $('bar');
@@ -95,6 +97,7 @@ function render() {
   apply.hidden = !finished.editor.active;
   apply.disabled = working;
   enhance.disabled = working || !picked;
+  compare.disabled = working;
   save.disabled = working || saved;
   save.textContent = saved ? 'Saved ✓' : 'Save copy';
   // Whether another round fits depends on the size picked now.
@@ -209,6 +212,17 @@ enhance.addEventListener('click', () => step('enhance'));
 repeat.addEventListener('click', () => step('repeat'));
 decimate.addEventListener('click', () => step('decimate'));
 apply.addEventListener('click', () => step('apply'));
+
+compare.addEventListener('click', async () => {
+  try {
+    const pair = await invoke<{ before: string; after: string }>('compare', {
+      edits: finished.editor.edits,
+    });
+    await openViewer(pair.after, 'Compare', pair.before);
+  } catch (error) {
+    fail(error);
+  }
+});
 
 cancel.addEventListener('click', () => {
   activity.textContent = 'Cancelling…';

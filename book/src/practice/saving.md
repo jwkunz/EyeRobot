@@ -14,6 +14,19 @@ Tap a picture to see it full screen.
 For very large results, the zoom view shows a copy shrunk to 4096 pixels on its
 longer side. The saved file is always full size.
 
+## Comparing before and after
+
+Tap **Compare before and after** under a result. Your picture as it was before
+enhancing is left of the line, the result right of it.
+
+- Drag the line across to uncover one or the other. On the desktop the left and
+  right arrow keys move it too.
+- Zoom and move as usual: both pictures stay together, point for point.
+- Crops and rotations apply to both sides, so that they line up. Other edits show
+  only on the **After** side.
+- After repeating or decimating, **Before** is still the picture you started
+  with.
+
 ## Save copy
 
 Writes a new file named after your picture, ending in `-eyerobot`:
