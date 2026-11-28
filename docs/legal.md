@@ -1,0 +1,36 @@
+# Legal
+
+**This is not legal advice.**
+
+## License
+
+EyeRobot is released under the MIT License. See [`../LICENSE`](../LICENSE).
+
+> Copyright © 2026 Numerius Engineering LLC.
+
+## Third-party components
+
+Planned. Complete this list, and ship each license text, before a release.
+
+| Component | Role | License |
+|-----------|------|---------|
+| [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) and its model weights | Models | BSD-3-Clause, © 2021 Xintao Wang |
+| [Real-ESRGAN-ncnn-vulkan](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan) | Reference for tiling and padding | MIT |
+| [ncnn](https://github.com/Tencent/ncnn) | Inference | BSD-3-Clause, with third-party parts listed in its license |
+| glslang | Shader compiler used by ncnn | Several permissive licenses |
+| WebKitGTK and GTK, packed into the AppImage | Desktop window and web view | Mainly LGPL |
+| Tauri and Rust crates | App framework | Mostly MIT / Apache-2.0 |
+| FFmpeg (0.2) | Desktop video | LGPL-2.1-or-later when built without GPL parts |
+
+To check before release:
+
+- The weights come from a BSD-3-Clause repository. Some data used to train
+  super-resolution models carries research-only terms; decide whether that
+  matters for your use.
+- Video codecs can carry patent obligations separate from software licenses.
+
+## Privacy
+
+The app makes no network connections and collects nothing. Images stay on the
+device. Results keep the original's EXIF data, such as camera and date, but
+location data is always removed. Originals are not changed.

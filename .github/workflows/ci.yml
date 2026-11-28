@@ -1,0 +1,163 @@
+name: CI
+
+# Builds both deliverables: the AppImage for Ubuntu 26.04 and the Android APK.
+# CI machines have no usable GPU, so tests run the models on the CPU.
+# Publishing a release arrives with milestone M4.
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # The NDK is downloaded directly: Google's SDK manager tool reports usage data.
+  NDK_URL: https://dl.google.com/android/repository/android-ndk-r30-linux.zip
+  NDK_SHA1: 5107f898313790e449e87eee2183d9a20602dee9
+
+jobs:
+  version:
+    name: Version files agree
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check VERSION, the copies of it and (for a release) the tag
+        run: node scripts/version.mjs check "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}"
+
+  desktop:
+    name: Ubuntu AppImage
+    # The oldest system the AppImage runs on is the one it is built on.
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: desktop
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/web/package-lock.json
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+      - uses: actions/cache@v4
+        with:
+          path: third_party/cache
+          key: deps-linux-x86_64-${{ hashFiles('scripts/fetch_deps.py', 'models/manifest.json') }}
+      - name: Fetch ncnn and the models
+        run: python3 -I scripts/fetch_deps.py linux-x86_64
+      - name: Web client
+        working-directory: client/web
+        run: |
+          npm ci
+          npm run build
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Test the engine
+        run: cargo test --release --locked -p eyerobot-engine -p eyerobot-ncnn
+      - name: Clippy
+        run: cargo clippy --release --locked --workspace --all-targets -- -D warnings
+      - name: Build the AppImage
+        run: scripts/build_appimage.sh
+      - name: Smoke test the AppImage
+        run: dist/eyerobot-*-x86_64.AppImage --appimage-extract-and-run --self-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-linux-x86_64
+          path: dist/eyerobot-*-x86_64.AppImage
+          if-no-files-found: error
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/web/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android NDK
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/ndk.zip" "$NDK_URL"
+          echo "$NDK_SHA1  $RUNNER_TEMP/ndk.zip" | sha1sum --check
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP"
+          echo "NDK_HOME=$RUNNER_TEMP/android-ndk-r30" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r30" >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        with:
+          path: third_party/cache
+          key: deps-android-arm64-${{ hashFiles('scripts/fetch_deps.py', 'models/manifest.json') }}
+      - name: Fetch ncnn and the models
+        run: python3 -I scripts/fetch_deps.py android-arm64
+      # Secrets are put there by scripts/setup_signing.py. Pull requests from
+      # forks do not receive them and produce an unsigned APK.
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+              echo "::error::no signing key; run scripts/setup_signing.py --github $GITHUB_REPOSITORY"
+              exit 1
+            fi
+            echo "::warning::no signing key, so the APK will be unsigned and cannot be installed"
+            exit 0
+          fi
+          dir="$RUNNER_TEMP/signing"
+          mkdir -p "$dir"
+          umask 077
+          echo "$KEYSTORE" | base64 --decode > "$dir/eyerobot-release.p12"
+          printf 'storeFile=eyerobot-release.p12\nstorePassword=%s\nkeyAlias=eyerobot\nkeyPassword=%s\n' \
+            "$PASSWORD" "$PASSWORD" > "$dir/keystore.properties"
+          echo "EYEROBOT_SIGNING_PROPERTIES=$dir/keystore.properties" >> "$GITHUB_ENV"
+      - name: Build
+        working-directory: client/web
+        run: |
+          npm ci
+          npm run tauri -- android build --apk --target aarch64
+      - name: Check the APK and collect it
+        run: |
+          apk=$(find client/app/gen/android/app/build/outputs/apk -name '*release*.apk' | head -1)
+          test -n "$apk"
+          aapt2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
+          if "$aapt2" dump permissions "$apk" | grep -q 'android.permission.INTERNET'; then
+            echo "::error::the APK asks for network access (requirement C-3)"
+            exit 1
+          fi
+          cp "$apk" "eyerobot-android-arm64.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-android-arm64
+          path: eyerobot-android-arm64.apk
+          if-no-files-found: error

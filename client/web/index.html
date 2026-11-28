@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>EyeRobot</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>EyeRobot</h1>
+      <p class="muted">Platform test: how fast does this device enhance a small picture?</p>
+
+      <pre id="device">Reading this device…</pre>
+      <p id="notice" class="notice" hidden></p>
+
+      <div class="buttons">
+        <button id="quick" disabled>Run quick test</button>
+        <button id="slow" disabled>Run slow models</button>
+      </div>
+      <p class="muted">
+        The quick test takes under a minute on most devices. The slow models can take several
+        minutes. Keep the app open while a test runs.
+      </p>
+
+      <p id="status" role="status"></p>
+      <progress id="progress" max="1" value="0" hidden></progress>
+
+      <figure id="pictures" hidden>
+        <img id="before" alt="Test picture before enhancement" />
+        <img id="after" alt="Test picture after enhancement" />
+        <figcaption id="caption"></figcaption>
+      </figure>
+
+      <h2>Results</h2>
+      <textarea id="results" readonly rows="14"></textarea>
+      <div class="buttons">
+        <button id="copy">Copy results</button>
+        <button id="clear">Clear</button>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

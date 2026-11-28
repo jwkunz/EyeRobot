@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = ["core/ncnn", "core/engine", "client/app"]
+exclude = ["spike"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/jwkunz/EyeRobot"
+publish = false
+
+[workspace.dependencies]
+eyerobot-ncnn = { path = "core/ncnn" }
+eyerobot-engine = { path = "core/engine" }
+
+[profile.release]
+lto = "thin"
+strip = true

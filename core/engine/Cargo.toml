@@ -1,0 +1,10 @@
+[package]
+name = "eyerobot-engine"
+description = "Models, tiling and measurement"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+eyerobot-ncnn.workspace = true

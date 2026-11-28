@@ -1,0 +1,37 @@
+# Downloaded and converted dependencies (spike/fetch.sh)
+/third_party/
+
+# Rust
+target/
+**/*.rs.bk
+
+# Web and Android
+node_modules/
+dist/
+.gradle/
+local.properties
+*.iml
+.idea/
+
+# Book
+/book/book/
+
+# Spike output
+/spike/*.png
+/spike/*.jpg
+
+# Editor / OS
+*.swp
+*~
+.DS_Store
+Thumbs.db
+__pycache__/
+
+# Build outputs and signing material
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Tauri
+/client/app/gen/schemas/

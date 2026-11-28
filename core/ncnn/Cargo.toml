@@ -1,0 +1,11 @@
+[package]
+name = "eyerobot-ncnn"
+description = "Safe Rust over a small C++ shim around ncnn"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+links = "ncnn"
+
+[build-dependencies]
+cc = "1"

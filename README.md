@@ -1,0 +1,105 @@
+# EyeRobot
+
+Enhance images and video on your own device with
+[Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN). A desktop app for Ubuntu
+26.04, an Android app, and a command-line tool. Nothing is uploaded.
+
+**Status: early development (0.0.1).** The app so far is a platform test: it runs
+the bundled models on a generated picture and reports how fast the device is. It
+cannot yet open your own images.
+
+## Documentation
+
+| Document | What |
+|----------|------|
+| [Requirements](docs/requirements.md) | What EyeRobot will do, and open questions |
+| [Architecture](docs/architecture.md) | How it is built |
+| [Roadmap](docs/roadmap.md) | Order of work |
+| [Feasibility](docs/feasibility.md) | Spike results: correctness and speed |
+| [Legal](docs/legal.md) | Licenses and privacy |
+
+## Repository layout
+
+```
+VERSION     the one place the project version lives
+client/     web/ (TypeScript UI) and app/ (Tauri shell, desktop and Android)
+core/       ncnn/ (inference) and engine/ (models, tiling)
+models/     checksums of the model files
+scripts/    dependencies, signing and versioning
+docs/       developer reference
+```
+
+## Building
+
+Build on Ubuntu 26.04 with Rust (stable), Node 22 or newer and Python 3. First
+fetch ncnn and the models (needs the network, about 100 MB per platform):
+
+```bash
+python3 -I scripts/fetch_deps.py                  # this computer
+python3 -I scripts/fetch_deps.py android-arm64    # the phone
+cd client/web && npm ci
+```
+
+**Engine tests** need no GPU:
+
+```bash
+cargo test --release -p eyerobot-engine
+```
+
+**Desktop.** First install the system packages:
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+    librsvg2-dev libxdo-dev libssl-dev patchelf
+```
+
+Then:
+
+```bash
+(cd client/web && npm run tauri -- dev)      # run with live reload
+scripts/build_appimage.sh                    # dist/eyerobot-VERSION-x86_64.AppImage
+```
+
+`--self-test` runs the fast model on the CPU and GPU without opening a window.
+
+**Android.** Needs JDK 17, the Android SDK, NDK r30 and the Rust target
+`aarch64-linux-android`. Google's newer SDK command-line tool reports usage data
+unless every command passes `--no-metrics`; the NDK can instead be
+[downloaded directly](https://developer.android.com/ndk/downloads). Set `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME`, then in
+`client/web/`:
+
+```bash
+npm run tauri -- android build --apk --target aarch64
+```
+
+The APK lands in `client/app/gen/android/app/build/outputs/apk/`. Without a
+signing key it is unsigned and cannot be installed.
+
+## Signing the Android app
+
+```bash
+python3 -I scripts/setup_signing.py                          # once
+python3 -I scripts/setup_signing.py --github OWNER/REPO      # so CI can sign too
+```
+
+The key is stored in `~/.config/eyerobot/signing/`, with a backup in
+`~/eyerobot-signing-backup.zip`. Keep a copy of the backup somewhere else, and
+never commit it.
+
+## Versioning
+
+```bash
+node scripts/version.mjs                # print the version
+node scripts/version.mjs set 0.1.0      # update VERSION, Cargo and npm files
+node scripts/version.mjs check          # fail if they disagree
+```
+
+## Continuous integration
+
+[`ci.yml`](.github/workflows/ci.yml) builds the AppImage and the Android APK, and
+tests the models on the CPU. It has no GPU, so it cannot show that GPU
+processing works.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Copyright © 2026 Numerius Engineering LLC.
