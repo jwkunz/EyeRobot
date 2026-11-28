@@ -4,10 +4,23 @@ The desktop AppImage is also a command. For short typing, give it a name:
 
 ```bash
 mkdir -p ~/.local/bin
-cp eyerobot-*-x86_64.AppImage ~/.local/bin/eyerobot
+cp eyerobot-v*-x86_64.AppImage ~/.local/bin/eyerobot
+chmod +x ~/.local/bin/eyerobot
 ```
 
 (Open a new terminal if `eyerobot` is not found.)
+
+For servers and scripts there is also a much smaller download without the
+desktop app, on the
+[releases page](https://github.com/jwkunz/EyeRobot/releases/latest):
+
+```bash
+tar -xzf eyerobot-v*-linux-x86_64-cli.tar.gz
+./eyerobot-*/eyerobot --help
+```
+
+It uses the system's `libgomp1` library, normally already installed, and its
+Vulkan drivers if you want the graphics chip.
 
 ## Commands
 

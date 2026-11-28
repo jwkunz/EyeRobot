@@ -14,7 +14,7 @@ Enhance pictures on your own device with
 [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN). A desktop app for Ubuntu
 26.04, an Android app, and a command-line tool. Nothing is uploaded.
 
-**Status: working prototype (0.0.1).** Pictures only; video is planned.
+**Version 1.0** handles pictures; video is planned.
 
 - Enhance PNG, JPEG and WebP pictures 2×, 3× or 4× with four Real-ESRGAN models.
 - Repeat or decimate (halve) the result, keeping every step lossless.
@@ -25,18 +25,18 @@ Enhance pictures on your own device with
 The desktop AppImage also works as a command:
 
 ```bash
-./eyerobot-0.0.1-x86_64.AppImage enhance photo.jpg      # see --help
+./eyerobot-v1.0.0-x86_64.AppImage enhance photo.jpg      # see --help
 ```
 
 ## Get it
 
-| Where | What |
-|-------|------|
-| [Install on Ubuntu](https://jwkunz.github.io/EyeRobot/practice/install-ubuntu.html) | Ubuntu 26.04, x86-64: one AppImage file |
-| [Install on Android](https://jwkunz.github.io/EyeRobot/practice/install-android.html) | arm64, Android 11 or newer recommended |
-| [Latest builds](https://github.com/jwkunz/EyeRobot/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) | Open the newest successful run; downloads are under **Artifacts** (GitHub sign-in needed) |
+Download from the **[latest release](https://github.com/jwkunz/EyeRobot/releases/latest)**.
 
-There are no numbered releases yet.
+| For | File | Guide |
+|-----|------|-------|
+| Android 11 or newer, arm64 | `eyerobot-v…-android-arm64.apk` | [Install on Android](https://jwkunz.github.io/EyeRobot/practice/install-android.html) |
+| Ubuntu 26.04, x86-64 | `eyerobot-v…-x86_64.AppImage` | [Install on Ubuntu](https://jwkunz.github.io/EyeRobot/practice/install-ubuntu.html) |
+| Command line only | `eyerobot-v…-linux-x86_64-cli.tar.gz` | [The command line](https://jwkunz.github.io/EyeRobot/practice/command-line.html) |
 
 ## Documentation
 
@@ -94,6 +94,7 @@ Then:
 ```bash
 (cd client/web && npm run tauri -- dev)      # run with live reload
 scripts/build_appimage.sh                    # dist/eyerobot-VERSION-x86_64.AppImage
+scripts/build_cli.sh                         # dist/…-cli.tar.gz, after a web build
 ```
 
 `--self-test` runs the fast model on the CPU and GPU without opening a window.
@@ -132,19 +133,32 @@ The key is stored in `~/.config/eyerobot/signing/`, with a backup in
 `~/eyerobot-signing-backup.zip`. Keep a copy of the backup somewhere else, and
 never commit it.
 
-## Versioning
+## Versioning and releasing
 
 ```bash
 node scripts/version.mjs                # print the version
-node scripts/version.mjs set 0.1.0      # update VERSION, Cargo and npm files
+node scripts/version.mjs set 1.1.0      # update VERSION, Cargo and npm files
 node scripts/version.mjs check          # fail if they disagree
+```
+
+To release: set the version, write `docs/build_notes/X.Y.Z.md` (it becomes the
+release's description), update the book, commit and push to `main`, and wait for
+the build to pass. Then tag that commit:
+
+```bash
+git tag -a vX.Y.Z -m "EyeRobot X.Y.Z" && git push origin vX.Y.Z
 ```
 
 ## Continuous integration
 
-[`ci.yml`](.github/workflows/ci.yml) builds the AppImage and the Android APK, and
-tests the models on the CPU. It has no GPU, so it cannot show that GPU
-processing works.
+[`ci.yml`](.github/workflows/ci.yml) builds the AppImage, the stand-alone
+command, the Android APK and the book, runs the tests on the CPU, and assembles
+the release files. It has no GPU, so it cannot show that GPU processing works.
+
+On a `v*` tag it also publishes the book and a GitHub release. It refuses if the
+tag does not match `VERSION`, the commit is not on `main`, or the APK is not
+signed with the project's key. [`pages.yml`](.github/workflows/pages.yml)
+republishes the book when `book/` changes between releases.
 
 ## License
 

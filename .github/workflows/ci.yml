@@ -1,8 +1,11 @@
 name: CI
 
-# Builds both deliverables: the AppImage for Ubuntu 26.04 and the Android APK.
-# CI machines have no usable GPU, so tests run the models on the CPU.
-# Publishing a release arrives with milestone M4.
+# Builds every deliverable: the AppImage and the stand-alone command for Ubuntu
+# 26.04, the Android APK, and the book. CI machines have no usable GPU, so tests
+# run the models on the CPU.
+#
+# Pushing a tag vX.Y.Z on a commit of main also publishes the book and a GitHub
+# release with the downloads. Notes come from docs/build_notes/X.Y.Z.md.
 
 on:
   push:
@@ -16,13 +19,15 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Never abandon a release half-way.
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
   CARGO_TERM_COLOR: always
   # The NDK is downloaded directly: Google's SDK manager tool reports usage data.
   NDK_URL: https://dl.google.com/android/repository/android-ndk-r30-linux.zip
   NDK_SHA1: 5107f898313790e449e87eee2183d9a20602dee9
+  SIGNING_CERTIFICATE_SHA256: 6b233272ba9bda6fd19c05ca1969f3cfeeb63ba5f5bce99786944f51258eb42c
 
 jobs:
   version:
@@ -30,11 +35,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Check VERSION, the copies of it and (for a release) the tag
         run: node scripts/version.mjs check "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}"
+      - name: Release notes exist
+        run: test -s "docs/build_notes/$(cat VERSION).md"
+      - name: A release must be a commit of main
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::the tagged commit is not on main"
+            exit 1
+          fi
 
   desktop:
     name: Ubuntu AppImage
@@ -79,10 +96,20 @@ jobs:
         run: scripts/build_appimage.sh
       - name: Smoke test the AppImage
         run: dist/eyerobot-*-x86_64.AppImage --appimage-extract-and-run --self-test
+      - name: Build the stand-alone command
+        run: scripts/build_cli.sh
+      - name: Smoke test the stand-alone command
+        run: |
+          mkdir -p "$RUNNER_TEMP/cli"
+          tar -C "$RUNNER_TEMP/cli" -xzf dist/eyerobot-*-cli.tar.gz
+          "$RUNNER_TEMP"/cli/eyerobot-*/eyerobot --version
+          "$RUNNER_TEMP"/cli/eyerobot-*/eyerobot enhance core/engine/tests/data/input.png \
+            --device cpu -o "$RUNNER_TEMP/cli/out"
+          test -s "$RUNNER_TEMP/cli/out/input-eyerobot-4x.png"
       - uses: actions/upload-artifact@v4
         with:
           name: app-linux-x86_64
-          path: dist/eyerobot-*-x86_64.AppImage
+          path: dist/eyerobot-*
           if-no-files-found: error
 
   android:
@@ -155,9 +182,102 @@ jobs:
             echo "::error::the APK asks for network access (requirement C-3)"
             exit 1
           fi
+          "$aapt2" dump badging "$apk" | grep -q "versionName='$(cat VERSION)'"
+          "$aapt2" dump badging "$apk" | grep -qE "(minSdkVersion|sdkVersion):'30'"
+          # Releases must carry the project's own key, or phones would refuse
+          # to install them over earlier versions. (A certificate is public.)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            apksigner=$(dirname "$aapt2")/apksigner
+            "$apksigner" verify --print-certs "$apk" | grep -q "$SIGNING_CERTIFICATE_SHA256"
+          fi
           cp "$apk" "eyerobot-android-arm64.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: app-android-arm64
           path: eyerobot-android-arm64.apk
           if-no-files-found: error
+
+  book:
+    name: Book
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: mdbook@0.5.4
+      - name: Build the book
+        run: mdbook build book
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: book/book
+
+  # Runs on every build, so that the release's contents are checked before a tag
+  # ever asks for them to be published.
+  package:
+    name: Release files
+    needs: [version, desktop, android, book]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-linux-x86_64
+          path: in/linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-android-arm64
+          path: in/android
+      - name: Name the files and list their checksums
+        run: |
+          set -euo pipefail
+          v=$(cat VERSION)
+          mkdir release
+          for part in x86_64.AppImage linux-x86_64-cli.tar.gz licenses.txt appimage-libraries.txt; do
+            cp "in/linux/eyerobot-$v-$part" "release/eyerobot-v$v-$part"
+          done
+          cp in/android/eyerobot-android-arm64.apk "release/eyerobot-v$v-android-arm64.apk"
+          (cd release && sha256sum eyerobot-* > SHA256SUMS && cat SHA256SUMS && ls -l)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+
+  site:
+    name: Publish the book
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  release:
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [package, site]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "EyeRobot ${TAG#v}" --notes-file "docs/build_notes/${TAG#v}.md" release/*
+

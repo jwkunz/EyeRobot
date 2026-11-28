@@ -3,7 +3,6 @@ package io.github.jwkunz.eyerobot
 import android.app.Activity
 import android.content.ContentUris
 import android.net.Uri
-import android.os.Build
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
@@ -43,11 +42,8 @@ class MediaPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve(answer)
   }
 
-  private fun problem(picked: Uri): String? = when {
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> "this needs Android 11 or newer"
-    libraryEntry(picked) == null -> "this picture is not stored in the phone's gallery"
-    else -> null
-  }
+  private fun problem(picked: Uri): String? =
+    if (libraryEntry(picked) == null) "this picture is not stored in the phone's gallery" else null
 
   /**
    * The media library entry behind an address from the photo picker or the file
@@ -75,7 +71,7 @@ class MediaPlugin(private val activity: Activity) : Plugin(activity) {
     val args = invoke.parseArgs(ReplaceArgs::class.java)
     val picked = Uri.parse(args.uri)
     val entry = libraryEntry(picked)
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || entry == null) {
+    if (entry == null) {
       invoke.reject(problem(picked) ?: "this picture cannot be replaced")
       return
     }

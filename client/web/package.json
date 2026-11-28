@@ -1,12 +1,13 @@
 {
   "name": "eyerobot-web",
   "private": true,
-  "version": "0.0.1",
+  "version": "1.0.0",
   "license": "MIT",
   "type": "module",
   "description": "EyeRobot user interface",
   "scripts": {
     "dev": "vite",
+    "prebuild": "python3 -I ../../scripts/third_party_licenses.py",
     "build": "tsc && vite build",
     "tauri": "cd .. && tauri"
   },

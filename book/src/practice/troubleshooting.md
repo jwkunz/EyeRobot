@@ -41,7 +41,9 @@ closed mid-run), EyeRobot stops using it. To let it try again:
 
 ## Android will not install the app
 
-- Extract the `.zip` first, and tap the `.apk` inside it.
+- Check that the phone runs Android 11 or newer.
+- If tapping the download does nothing, open it from your file manager, and allow
+  installs from that app when asked.
 - "App not installed" over an earlier copy usually means it was signed with a
   different key. Uninstall the old one (your saved pictures remain).
 

@@ -9,7 +9,7 @@ Riskiest work first. Each milestone ends with something that can be checked.
 | **M1** Engine and CLI | `core/`: models, denoise blending, tiling, device choice, formats, metadata, transparency, strips | CLI meets E-6; converted models checked against PyTorch | ✅ |
 | **M2** Desktop app | Queue, preview, comparison view, drag and drop, "Open with" | Image requirements pass on Linux | Prototype |
 | **M3** Android app | Share in and out, background batches, MediaStore | Image requirements pass on the phone, including E-5 | Prototype |
-| **M4** Release 0.1.0 | Packaging, release workflow, book, legal notices, build notes | `v0.1.0` published | |
-| **M5** Video, 0.2.0 | Second interview, then desktop FFmpeg, Android MediaCodec, resumable jobs | `v0.2.0` published | |
+| **M4** Release 1.0.0 | Packaging, release workflow, book, legal notices, build notes | `v1.0.0` published | In progress |
+| **M5** Video | Second interview, then desktop FFmpeg, Android MediaCodec, resumable jobs | A release with video | |
 
 See also the [open questions](requirements.md#open-questions).

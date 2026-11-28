@@ -27,7 +27,7 @@ android {
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "io.github.jwkunz.eyerobot"
-        minSdk = 29
+        minSdk = 30
         targetSdk = 36
         versionCode = projectVersionCode
         versionName = projectVersion

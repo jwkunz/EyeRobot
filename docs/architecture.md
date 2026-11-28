@@ -36,7 +36,8 @@ core/
   engine/                 everything between a decoded picture and a finished one
   cli/                    the eyerobot command
 models/                 manifest of model files and checksums
-scripts/                dependencies, model conversion, test references, signing, versions
+scripts/                dependencies, models, test references, licenses, packaging, signing, versions
+licenses/               third-party license texts that are not found in packages
 spike/                  the feasibility spike, kept for reference
 book/                   The EyeRobot Book (mdBook)
 docs/                   developer reference; build_notes/ *
@@ -113,7 +114,7 @@ Tauri covers the window and commands. These need Kotlin:
 
 Android 15 limits some foreground service types, including media processing, to
 about six hours a day. Resumable jobs (V-2) must expect to be stopped. Verify the
-current rules when designing 0.2.
+current rules when designing video.
 
 Release signing (PL-4) reads a properties file outside the repository. CI
 recreates it from two GitHub secrets.

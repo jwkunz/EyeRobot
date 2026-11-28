@@ -17,5 +17,6 @@ This book has two parts that can be read in either order.
 In a hurry? Go to [Install on Ubuntu](practice/install-ubuntu.md) or
 [Install on Android](practice/install-android.md).
 
-EyeRobot is a working prototype (version 0.0.1) that handles still pictures.
-Video is planned.
+This book describes version 1.0, which handles still pictures. Video is planned.
+Downloads are on the
+[releases page](https://github.com/jwkunz/EyeRobot/releases).

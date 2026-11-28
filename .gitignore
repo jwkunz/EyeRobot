@@ -1,6 +1,9 @@
 # Downloaded and converted dependencies (spike/fetch.sh)
 /third_party/
 
+# Generated before each web build
+/client/web/public/licenses.txt
+
 # Rust
 target/
 **/*.rs.bk

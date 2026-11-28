@@ -264,4 +264,16 @@ window.addEventListener('resize', () => {
     drawStars(sky);
   }
 });
+$('show-licenses').addEventListener('click', async () => {
+  $<HTMLDialogElement>('licenses').showModal();
+  const text = $('license-text');
+  try {
+    const answer = await fetch('/licenses.txt');
+    if (!answer.ok) throw new Error(`${answer.status}`);
+    text.textContent = await answer.text();
+  } catch (error) {
+    text.textContent = `The license file could not be read: ${error}`;
+  }
+});
+
 render();

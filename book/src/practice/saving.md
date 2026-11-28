@@ -34,7 +34,7 @@ Writes the result over the picture you chose. **This cannot be undone.**
 
 The button is grayed out, with a reason, when replacing is not possible: for
 pictures that are not stored in the phone's gallery (such as cloud-only photos),
-on Android 10, or when the result is too large for the original's format.
+or when the result is too large for the original's format.
 
 ## Formats
 
@@ -50,3 +50,9 @@ is saved as PNG.
 
 The picture is turned the right way up, so other programs will not rotate it
 again.
+
+## Licenses
+
+EyeRobot is built from open source software. **Open source licenses**, at the
+bottom of the app, lists it all.
+

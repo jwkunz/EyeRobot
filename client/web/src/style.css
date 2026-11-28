@@ -667,6 +667,36 @@ dialog::backdrop {
   gap: 0.6rem;
 }
 
+footer {
+  text-align: center;
+}
+
+button.link {
+  min-height: 2.2rem;
+  font-family: system-ui, sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+  color: var(--dim);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+}
+
+#licenses {
+  max-width: min(46rem, 94vw);
+  width: 100%;
+  border-color: var(--edge);
+}
+
+#license-text {
+  height: 60vh;
+  overflow: auto;
+  font-size: 0.7rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .logo .orbit {
     animation: none;

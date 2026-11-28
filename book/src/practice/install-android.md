@@ -2,38 +2,32 @@
 
 EyeRobot for Android needs:
 
-- a 64-bit (arm64) phone or tablet;
-- **Android 11 or newer** recommended. It installs on Android 10, but saving
-  pictures there is untested and may fail, and *Replace original* is not
-  available.
+- **Android 11 or newer**;
+- a 64-bit (arm64) phone or tablet, which covers most devices sold in recent
+  years.
 
 It has been tested on a Samsung Galaxy S21 with Android 15.
 
-## Download
-
-EyeRobot is not on Google Play. You install the app file (**APK**) yourself.
-There are no numbered releases yet, so download the latest automatic build, which
-requires a GitHub sign-in. You can do this in the phone's browser.
-
-1. Open the [list of builds](https://github.com/jwkunz/EyeRobot/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess).
-2. Click the newest one with a green tick.
-3. Under **Artifacts** at the bottom, download **app-android-arm64**. It arrives
-   as a `.zip` file.
-
 ## Install
 
-1. Open your file manager (**My Files** on Samsung phones) and find the download.
-2. Tap the `.zip` file and extract it.
-3. Tap **eyerobot-android-arm64.apk**.
-4. The first time, Android asks you to allow installs from this source. Allow it
-   for your file manager, go back, and tap **Install**.
+EyeRobot is not on Google Play. You install the app file (**APK**) yourself.
+Do this on the phone:
+
+1. In the browser, open the
+   **[latest release](https://github.com/jwkunz/EyeRobot/releases/latest)**. No
+   account is needed.
+2. Under **Assets**, tap `eyerobot-v…-android-arm64.apk` to download it.
+3. Open the downloaded file, from the browser's notification or your file
+   manager (**My Files** on Samsung phones, under *Downloads*).
+4. The first time, Android asks you to allow installs from that app. Allow it, go
+   back, and tap **Install**.
 
 No developer mode or cable is needed.
 
 ## Updating
 
-Install the newer APK over the old one. Your saved pictures are not touched.
-Builds from this project are signed with the same key, so updates install in
+Download the newer APK and install it over the old one. Your saved pictures are
+not touched. Releases are all signed with the same key, so updates install in
 place. An APK you build yourself is signed with your own key; Android then asks
 you to uninstall first.
 

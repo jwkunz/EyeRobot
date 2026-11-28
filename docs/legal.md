@@ -10,7 +10,10 @@ EyeRobot is released under the MIT License. See [`../LICENSE`](../LICENSE).
 
 ## Third-party components
 
-Planned. Complete this list, and ship each license text, before a release.
+The license texts of what ships are gathered by `scripts/third_party_licenses.py`
+into a file that both apps can show and each release attaches. The libraries packed
+into the AppImage are listed, with their Ubuntu copyright notices, by
+`scripts/appimage_libraries.py`. The main components:
 
 | Component | Role | License |
 |-----------|------|---------|
@@ -21,7 +24,7 @@ Planned. Complete this list, and ship each license text, before a release.
 | WebKitGTK and GTK, packed into the AppImage | Desktop window and web view | Mainly LGPL |
 | [Orbitron](https://github.com/theleagueof/orbitron) typeface, bundled | Headings | SIL Open Font License 1.1 |
 | Tauri and Rust crates | App framework | Mostly MIT / Apache-2.0 |
-| FFmpeg (0.2) | Desktop video | LGPL-2.1-or-later when built without GPL parts |
+| FFmpeg (planned, for video) | Desktop video | LGPL-2.1-or-later when built without GPL parts |
 
 To check before release:
 

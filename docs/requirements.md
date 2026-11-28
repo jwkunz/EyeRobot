@@ -19,15 +19,20 @@ Android app and a command-line tool. All processing happens on the device.
 
 | Version | Scope | Src |
 |---------|-------|:---:|
-| 0.1 | Images on desktop and Android | I |
-| 0.2 | Video on desktop and Android | I (number: P) |
+| 1.0.0 | Pictures on desktop and Android | I |
+| Later | Video; the picture features marked below as not yet built | I (video number not set) |
+
+Not yet built as of 1.0.0, though listed below: the batch queue in the app (F-2),
+quick crop preview (F-3), sharing on Android (F-4), "Open with" and drag and drop
+(F-5), background batches (F-7), the comparison slider of F-1 (press-and-hold
+exists), HEIC (IO-9) and the later editing tools (ED-6).
 
 ## Platforms and distribution
 
 | ID | Requirement | Src |
 |----|-------------|:---:|
 | PL-1 | Desktop: Ubuntu 26.04 on x86-64, distributed as an AppImage. No other desktop system | I |
-| PL-2 | Android 10 (API 29) or newer, arm64 | I |
+| PL-2 | Android 11 (API 30) or newer, arm64 | I |
 | PL-3 | Free and open source, downloaded from GitHub Releases | I |
 | PL-4 | The Android download is a release-signed APK, so that new versions install over old ones. A script sets up the key, with no typing or copying of keys | I |
 | PL-5 | Application ID `io.github.jwkunz.eyerobot` | I |
@@ -130,9 +135,9 @@ are out of scope.
 | CLI-3 | The command is part of the AppImage and runs when given arguments | P |
 | CLI-2 | Single files and folders; model, scale, denoise, format, quality, device and tile size; list devices and models | P |
 
-## Video features (0.2)
+## Video features (later release)
 
-To be detailed in a second interview before 0.2.
+To be detailed in a second interview first.
 
 | ID | Requirement | Src |
 |----|-------------|:---:|
@@ -146,7 +151,7 @@ To be detailed in a second interview before 0.2.
 
 | ID | Requirement | Src |
 |----|-------------|:---:|
-| Q-1 | CI builds the AppImage and the APK and runs the engine tests on the CPU; a `v*` tag publishes the release | I (as LANline) |
+| Q-1 | CI builds the AppImage, the stand-alone command, the APK and the book and runs the tests on the CPU; a `v*` tag on `main` publishes the book and the release | I |
 | Q-2 | Releases state what was tested on real hardware. Today that is an Ubuntu 26.04 laptop (Intel HD 620) and a Samsung Galaxy S21 | P |
 | D-1 | Short README, developer docs, build notes per version | I (as LANline) |
 | D-2 | The EyeRobot Book on GitHub Pages, in two parts: Theory (what Real-ESRGAN does, for undergraduate computer science students) and Practice (installing and using the app, command reference, troubleshooting) | I |
@@ -161,4 +166,4 @@ user-imported models, face enhancement, training models, HEIC on desktop.
 
 1. **Video encoding (V-3).** An LGPL FFmpeg cannot include x264. H.264 output
    would depend on hardware encoders or OpenH264; VP9 and AV1 are alternatives.
-   Decide before 0.2.
+   Decide before the video work.
