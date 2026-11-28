@@ -1,6 +1,16 @@
-# EyeRobot
+<p align="center">
+  <img src="book/src/images/logo.png" alt="EyeRobot logo: a robotic eye" width="180">
+</p>
 
-Enhance images and video on your own device with
+<h1 align="center">EyeRobot</h1>
+
+<p align="center">
+  <a href="https://jwkunz.github.io/EyeRobot/"><strong>Read the book</strong></a> ·
+  <a href="https://jwkunz.github.io/EyeRobot/practice/install-ubuntu.html">Install on Ubuntu</a> ·
+  <a href="https://jwkunz.github.io/EyeRobot/practice/install-android.html">Install on Android</a>
+</p>
+
+Enhance pictures on your own device with
 [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN). A desktop app for Ubuntu
 26.04, an Android app, and a command-line tool. Nothing is uploaded.
 
@@ -18,7 +28,21 @@ The desktop AppImage also works as a command:
 ./eyerobot-0.0.1-x86_64.AppImage enhance photo.jpg      # see --help
 ```
 
+## Get it
+
+| Where | What |
+|-------|------|
+| [Install on Ubuntu](https://jwkunz.github.io/EyeRobot/practice/install-ubuntu.html) | Ubuntu 26.04, x86-64: one AppImage file |
+| [Install on Android](https://jwkunz.github.io/EyeRobot/practice/install-android.html) | arm64, Android 11 or newer recommended |
+| [Latest builds](https://github.com/jwkunz/EyeRobot/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) | Open the newest successful run; downloads are under **Artifacts** (GitHub sign-in needed) |
+
+There are no numbered releases yet.
+
 ## Documentation
+
+**[The EyeRobot Book](https://jwkunz.github.io/EyeRobot/)** has two parts:
+*Theory*, on how Real-ESRGAN works, and *Practice*, on installing and using the
+app. For developers:
 
 | Document | What |
 |----------|------|
@@ -34,6 +58,7 @@ The desktop AppImage also works as a command:
 VERSION     the one place the project version lives
 client/     web/ (TypeScript UI) and app/ (Tauri shell, desktop and Android)
 core/       ncnn/ (inference), engine/ (files, editing, enhancing) and cli/
+book/       The EyeRobot Book (mdBook), with its figure and measurement tools
 models/     checksums of the model files
 scripts/    dependencies, signing and versioning
 docs/       developer reference
@@ -85,6 +110,16 @@ npm run tauri -- android build --apk --target aarch64
 
 The APK lands in `client/app/gen/android/app/build/outputs/apk/`. Without a
 signing key it is unsigned and cannot be installed.
+
+## The book
+
+Needs [mdBook](https://rust-lang.github.io/mdBook/).
+
+```bash
+mdbook serve book --open
+```
+
+It is published to GitHub Pages when `book/` changes on `main`.
 
 ## Signing the Android app
 

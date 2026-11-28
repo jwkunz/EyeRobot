@@ -1,0 +1,18 @@
+[book]
+title = "The EyeRobot Book"
+description = "How Real-ESRGAN works, and how to use EyeRobot"
+authors = ["Jake Kunzler"]
+language = "en"
+src = "src"
+
+[build]
+create-missing = false
+
+# No external scripts: mathematics is written as plain text, so reading the book
+# makes no requests to anyone but its host.
+[output.html]
+default-theme = "navy"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/jwkunz/EyeRobot"
+edit-url-template = "https://github.com/jwkunz/EyeRobot/edit/main/book/{path}"
+site-url = "/EyeRobot/"

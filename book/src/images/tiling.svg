@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 322" font-family="system-ui, sans-serif" font-size="13">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#333"/></marker></defs>
+<rect width="720" height="322" rx="8" fill="#fff"/>
+<text x="20" y="26" text-anchor="start" font-size="14" fill="#112" font-weight="bold">The picture is processed in tiles, each with a border of context</text>
+<rect x="30" y="50" width="300" height="210" fill="#eef" stroke="#456"/><line x1="130" y1="50" x2="130" y2="260" stroke="#889"/><line x1="230" y1="50" x2="230" y2="260" stroke="#889"/><line x1="30" y1="120" x2="330" y2="120" stroke="#889"/><line x1="30" y1="190" x2="330" y2="190" stroke="#889"/><rect x="130" y="120" width="100" height="70" fill="#9cc4ff" stroke="#124"/><rect x="116" y="106" width="128" height="98" fill="none" stroke="#c22" stroke-width="2" stroke-dasharray="5 3"/>
+<text x="180" y="160" text-anchor="middle" font-size="13" fill="#112">keep</text>
+<text x="180" y="285" text-anchor="middle" font-size="12" fill="#112">dashed: what the network is given</text>
+<text x="180" y="302" text-anchor="middle" font-size="12" fill="#112">blue: what is kept from its output</text>
+<text x="380" y="70" text-anchor="start" font-size="13" fill="#112">At the picture's edge there are no neighbors,</text>
+<text x="380" y="88" text-anchor="start" font-size="13" fill="#112">so pixels are mirrored (edge not repeated):</text>
+<rect x="392" y="112" width="34" height="34" rx="6" fill="#fde2e2" stroke="#456"/><text x="409.0" y="133.0" text-anchor="middle" font-size="13" fill="#112">d</text>
+<rect x="428" y="112" width="34" height="34" rx="6" fill="#fde2e2" stroke="#456"/><text x="445.0" y="133.0" text-anchor="middle" font-size="13" fill="#112">c</text>
+<rect x="464" y="112" width="34" height="34" rx="6" fill="#fde2e2" stroke="#456"/><text x="481.0" y="133.0" text-anchor="middle" font-size="13" fill="#112">b</text>
+<rect x="500" y="112" width="34" height="34" rx="6" fill="#e8f1ff" stroke="#456"/><text x="517.0" y="133.0" text-anchor="middle" font-size="13" fill="#112">a</text>
+<rect x="536" y="112" width="34" height="34" rx="6" fill="#e8f1ff" stroke="#456"/><text x="553.0" y="133.0" text-anchor="middle" font-size="13" fill="#112">b</text>
+<rect x="572" y="112" width="34" height="34" rx="6" fill="#e8f1ff" stroke="#456"/><text x="589.0" y="133.0" text-anchor="middle" font-size="13" fill="#112">c</text>
+<rect x="608" y="112" width="34" height="34" rx="6" fill="#e8f1ff" stroke="#456"/><text x="625.0" y="133.0" text-anchor="middle" font-size="13" fill="#112">d</text>
+<rect x="644" y="112" width="34" height="34" rx="6" fill="#e8f1ff" stroke="#456"/><text x="661.0" y="133.0" text-anchor="middle" font-size="13" fill="#112">e</text>
+<text x="445" y="172" text-anchor="middle" font-size="13" fill="#112">invented</text>
+<text x="590" y="172" text-anchor="middle" font-size="13" fill="#112">real pixels</text>
+<text x="380" y="220" text-anchor="start" font-size="13" fill="#112">Finished rows of tiles are written to the file</text>
+<text x="380" y="238" text-anchor="start" font-size="13" fill="#112">at once, so memory holds only one strip.</text>
+</svg>

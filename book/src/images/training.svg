@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 326" font-family="system-ui, sans-serif" font-size="13">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#333"/></marker></defs>
+<rect width="720" height="326" rx="8" fill="#fff"/>
+<rect x="20" y="90" width="110" height="56" rx="6" fill="#eee" stroke="#456"/><text x="75.0" y="114.0" text-anchor="middle" font-size="13" fill="#112">sharp photo</text><text x="75.0" y="130.0" text-anchor="middle" font-size="13" fill="#112">y</text>
+<rect x="170" y="90" width="130" height="56" rx="6" fill="#fde2e2" stroke="#456"/><text x="235.0" y="114.0" text-anchor="middle" font-size="13" fill="#112">degradation</text><text x="235.0" y="130.0" text-anchor="middle" font-size="13" fill="#112">(random)</text>
+<rect x="340" y="90" width="90" height="56" rx="6" fill="#eee" stroke="#456"/><text x="385.0" y="114.0" text-anchor="middle" font-size="13" fill="#112">small, worn</text><text x="385.0" y="130.0" text-anchor="middle" font-size="13" fill="#112">x</text>
+<rect x="470" y="90" width="100" height="56" rx="6" fill="#d5e6ff" stroke="#456"/><text x="520.0" y="114.0" text-anchor="middle" font-size="13" fill="#112">generator</text><text x="520.0" y="130.0" text-anchor="middle" font-size="13" fill="#112">G</text>
+<rect x="610" y="90" width="90" height="56" rx="6" fill="#eee" stroke="#456"/><text x="655.0" y="114.0" text-anchor="middle" font-size="13" fill="#112">guess</text><text x="655.0" y="130.0" text-anchor="middle" font-size="13" fill="#112">G(x)</text>
+<line x1="130" y1="118" x2="168" y2="118" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="300" y1="118" x2="338" y2="118" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="430" y1="118" x2="468" y2="118" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<line x1="570" y1="118" x2="608" y2="118" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="150" y="210" width="130" height="50" rx="6" fill="#e3f6e3" stroke="#456"/><text x="215.0" y="239.0" text-anchor="middle" font-size="13" fill="#112">pixel loss (L1)</text>
+<rect x="305" y="210" width="150" height="50" rx="6" fill="#e3f6e3" stroke="#456"/><text x="380.0" y="231.0" text-anchor="middle" font-size="13" fill="#112">perceptual loss</text><text x="380.0" y="247.0" text-anchor="middle" font-size="13" fill="#112">(VGG features)</text>
+<rect x="480" y="210" width="170" height="50" rx="6" fill="#fdebd0" stroke="#456"/><text x="565.0" y="231.0" text-anchor="middle" font-size="13" fill="#112">discriminator D</text><text x="565.0" y="247.0" text-anchor="middle" font-size="13" fill="#112">(U-Net)</text>
+<path d="M655 146 V180 H215 V208" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M655 180 H380 V208" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M655 180 H565 V208" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M75 146 V290 H215 V262" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M215 290 H380 V262" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M380 290 H565 V262" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="215" y="308" text-anchor="middle" font-size="13" fill="#112">y is the answer sheet for all three</text>
+<text x="360" y="30" text-anchor="middle" font-size="14" fill="#112" font-weight="bold">One training step: damage a good photo, ask the generator to undo it, score the result</text>
+<path d="M650 235 H700 V60 H520 V88" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="610" y="52" text-anchor="middle" font-size="13" fill="#112">gradients update G (and D in turn)</text>
+</svg>

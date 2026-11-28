@@ -1,0 +1,49 @@
+# Your first enhancement
+
+![The EyeRobot start screen with Choose picture at the top and the model, size and denoise settings below](../images/app-start.png)
+
+The desktop and Android apps look and work alike. Where this book says *tap*, use
+a mouse click on the desktop.
+
+## 1. Choose a picture
+
+Tap **Choose picture** and select a **PNG, JPEG or WebP** file. HEIC pictures are
+not supported yet.
+
+![A chosen picture shown above the Adjust before enhancing panel](../images/app-chosen.png)
+
+Start with a **small** picture, such as an old photo or one saved from a message.
+Enlarging a modern camera photo works, but takes minutes and produces a very large
+file.
+
+## 2. Enhance
+
+Leave the settings as they are (*Fast general*, **4×**) and tap **Enhance**. A
+progress bar shows the time remaining. **Cancel** stops after the current piece.
+
+The first run with each model can pause at *Preparing…* while EyeRobot measures
+whether your processor or graphics chip is faster.
+
+**Keep the app open while it works.** On a phone, the screen stays on; switching
+to another app may slow the job or let Android stop it.
+
+## 3. Look and save
+
+![The result with its net scale, and the Save copy, Repeat, Decimate and Replace original buttons](../images/app-result.png)
+
+Tap the result to [zoom in](saving.md). If you like it, tap **Save copy**.
+**Nothing is saved until you do**, and choosing another picture discards an
+unsaved result.
+
+## How long it takes
+
+Time grows with the number of pixels in the **input**. For a 12-megapixel photo
+at 4× with *Fast general*:
+
+| Device | Time |
+|--------|-----:|
+| Samsung Galaxy S21 | about 3 minutes (measured) |
+| Laptop with a 2017 dual-core processor | about 6 minutes (estimated) |
+
+A 1-megapixel picture takes about a twelfth of that. The slower models take many
+times longer.

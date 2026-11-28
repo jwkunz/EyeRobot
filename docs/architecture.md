@@ -38,9 +38,9 @@ core/
 models/                 manifest of model files and checksums
 scripts/                dependencies, model conversion, test references, signing, versions
 spike/                  the feasibility spike, kept for reference
-book/                   The EyeRobot Book (mdBook) *
+book/                   The EyeRobot Book (mdBook)
 docs/                   developer reference; build_notes/ *
-.github/workflows/      ci.yml; pages.yml *
+.github/workflows/      ci.yml, pages.yml
 ```
 
 ## Why native, and only two platforms

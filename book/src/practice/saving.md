@@ -1,0 +1,52 @@
+# Zooming and saving
+
+## Zooming
+
+Tap a picture to see it full screen.
+
+| Action | Phone | Desktop |
+|--------|-------|---------|
+| Zoom | Pinch | Scroll wheel |
+| Move | Drag | Drag |
+| Jump in or out | Double-tap | Double-click |
+| Close | Back button or ✕ | Esc or ✕ |
+
+For very large results, the zoom view shows a copy shrunk to 4096 pixels on its
+longer side. The saved file is always full size.
+
+## Save copy
+
+Writes a new file named after your picture, ending in `-eyerobot`:
+
+- **Android:** in the gallery album **EyeRobot** (`Pictures/EyeRobot`);
+- **Desktop:** in `Pictures/EyeRobot` in your home folder.
+
+An existing file is never overwritten; a number is added instead.
+
+## Replace original
+
+Writes the result over the picture you chose. **This cannot be undone.**
+
+1. EyeRobot asks you to confirm.
+2. On Android, the system then asks permission to change that picture.
+3. EyeRobot checks that the file still holds the picture you chose. If not, it
+   writes nothing.
+
+The button is grayed out, with a reason, when replacing is not possible: for
+pictures that are not stored in the phone's gallery (such as cloud-only photos),
+on Android 10, or when the result is too large for the original's format.
+
+## Formats
+
+The result keeps your picture's format. JPEG is saved at quality 92 and WebP at 90.
+If a result is too large for its format (WebP allows 16,383 pixels per side), it
+is saved as PNG.
+
+## What happens to photo information
+
+| Kept | Removed |
+|------|---------|
+| Camera, date and exposure details; color profile; transparency | **Location**, camera makers' private notes, and other embedded text such as captions and keywords |
+
+The picture is turned the right way up, so other programs will not rotate it
+again.

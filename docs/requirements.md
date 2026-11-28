@@ -149,7 +149,7 @@ To be detailed in a second interview before 0.2.
 | Q-1 | CI builds the AppImage and the APK and runs the engine tests on the CPU; a `v*` tag publishes the release | I (as LANline) |
 | Q-2 | Releases state what was tested on real hardware. Today that is an Ubuntu 26.04 laptop (Intel HD 620) and a Samsung Galaxy S21 | P |
 | D-1 | Short README, developer docs, build notes per version | I (as LANline) |
-| D-2 | The EyeRobot Book on GitHub Pages: install guides, user guide, CLI reference, troubleshooting and a super-resolution primer | I |
+| D-2 | The EyeRobot Book on GitHub Pages, in two parts: Theory (what Real-ESRGAN does, for undergraduate computer science students) and Practice (installing and using the app, command reference, troubleshooting) | I |
 
 ## Out of scope
 

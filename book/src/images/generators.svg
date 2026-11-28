@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 336" font-family="system-ui, sans-serif" font-size="13">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8z" fill="#333"/></marker></defs>
+<rect width="720" height="336" rx="8" fill="#fff"/>
+<text x="20" y="26" text-anchor="start" font-size="14" fill="#112" font-weight="bold">SRVGGNetCompact (the compact models)</text>
+<rect x="20" y="70" width="80" height="56" rx="6" fill="#eee" stroke="#456"/><text x="60.0" y="94.0" text-anchor="middle" font-size="13" fill="#112">input</text><text x="60.0" y="110.0" text-anchor="middle" font-size="13" fill="#112">H×W×3</text>
+<rect x="118" y="70" width="92" height="56" rx="6" fill="#e8f1ff" stroke="#456"/><text x="164.0" y="94.0" text-anchor="middle" font-size="13" fill="#112">conv 3×3</text><text x="164.0" y="110.0" text-anchor="middle" font-size="13" fill="#112">+ PReLU</text>
+<line x1="100" y1="98" x2="117" y2="98" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="228" y="70" width="100" height="56" rx="6" fill="#d5e6ff" stroke="#456"/><text x="278.0" y="94.0" text-anchor="middle" font-size="13" fill="#112">N × (conv</text><text x="278.0" y="110.0" text-anchor="middle" font-size="13" fill="#112">+ PReLU)</text>
+<line x1="210" y1="98" x2="227" y2="98" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="346" y="70" width="100" height="56" rx="6" fill="#e8f1ff" stroke="#456"/><text x="396.0" y="94.0" text-anchor="middle" font-size="13" fill="#112">conv to</text><text x="396.0" y="110.0" text-anchor="middle" font-size="13" fill="#112">48 channels</text>
+<line x1="328" y1="98" x2="345" y2="98" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="464" y="70" width="92" height="56" rx="6" fill="#fdebd0" stroke="#456"/><text x="510.0" y="94.0" text-anchor="middle" font-size="13" fill="#112">pixel</text><text x="510.0" y="110.0" text-anchor="middle" font-size="13" fill="#112">shuffle ×4</text>
+<line x1="446" y1="98" x2="463" y2="98" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="574" y="70" width="36" height="56" rx="6" fill="#fff" stroke="#456"/><text x="592.0" y="94.0" text-anchor="middle" font-size="13" fill="#112">+</text><text x="592.0" y="110.0" text-anchor="middle" font-size="13" fill="#112"></text>
+<line x1="556" y1="98" x2="573" y2="98" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="628" y="70" width="90" height="56" rx="6" fill="#eee" stroke="#456"/><text x="673.0" y="94.0" text-anchor="middle" font-size="13" fill="#112">output</text><text x="673.0" y="110.0" text-anchor="middle" font-size="13" fill="#112">4H×4W×3</text>
+<line x1="610" y1="98" x2="627" y2="98" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M60 70 V50 H648 V68" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="360" y="45" text-anchor="middle" font-size="13" fill="#112">nearest-neighbor ×4 copy of the input (skip connection)</text>
+<text x="20" y="176" text-anchor="start" font-size="14" fill="#112" font-weight="bold">RRDBNet (the x4plus models)</text>
+<rect x="20" y="224" width="70" height="62" rx="6" fill="#eee" stroke="#456"/><text x="55.0" y="251.0" text-anchor="middle" font-size="13" fill="#112">input</text><text x="55.0" y="267.0" text-anchor="middle" font-size="13" fill="#112">H×W×3</text>
+<rect x="105" y="224" width="56" height="62" rx="6" fill="#e8f1ff" stroke="#456"/><text x="133.0" y="259.0" text-anchor="middle" font-size="13" fill="#112">conv</text>
+<line x1="90" y1="255" x2="104" y2="255" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="176" y="224" width="108" height="62" rx="6" fill="#d5e6ff" stroke="#456"/><text x="230.0" y="251.0" text-anchor="middle" font-size="13" fill="#112">B × RRDB</text><text x="230.0" y="267.0" text-anchor="middle" font-size="13" fill="#112">(B = 23 or 6)</text>
+<line x1="161" y1="255" x2="175" y2="255" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="299" y="224" width="56" height="62" rx="6" fill="#e8f1ff" stroke="#456"/><text x="327.0" y="259.0" text-anchor="middle" font-size="13" fill="#112">conv</text>
+<line x1="284" y1="255" x2="298" y2="255" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="370" y="224" width="32" height="62" rx="6" fill="#fff" stroke="#456"/><text x="386.0" y="259.0" text-anchor="middle" font-size="13" fill="#112">+</text>
+<line x1="355" y1="255" x2="369" y2="255" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="417" y="224" width="100" height="62" rx="6" fill="#fdebd0" stroke="#456"/><text x="467.0" y="243.0" text-anchor="middle" font-size="13" fill="#112">×2 nearest</text><text x="467.0" y="259.0" text-anchor="middle" font-size="13" fill="#112">+ conv</text><text x="467.0" y="275.0" text-anchor="middle" font-size="13" fill="#112">twice</text>
+<line x1="402" y1="255" x2="416" y2="255" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="532" y="224" width="62" height="62" rx="6" fill="#e8f1ff" stroke="#456"/><text x="563.0" y="251.0" text-anchor="middle" font-size="13" fill="#112">conv,</text><text x="563.0" y="267.0" text-anchor="middle" font-size="13" fill="#112">conv</text>
+<line x1="517" y1="255" x2="531" y2="255" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="609" y="224" width="84" height="62" rx="6" fill="#eee" stroke="#456"/><text x="651.0" y="251.0" text-anchor="middle" font-size="13" fill="#112">output</text><text x="651.0" y="267.0" text-anchor="middle" font-size="13" fill="#112">4H×4W×3</text>
+<line x1="594" y1="255" x2="608" y2="255" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M125 224 V204 H388 V222" fill="none" stroke="#333" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="258" y="199" text-anchor="middle" font-size="13" fill="#112">long skip connection</text>
+<text x="20" y="318" text-anchor="start" font-size="13" fill="#112">Almost all the work happens at the small input size H×W; only the last layers run at the large size.</text>
+</svg>
