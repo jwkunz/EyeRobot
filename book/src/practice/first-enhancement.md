@@ -16,6 +16,9 @@ Start with a **small** picture, such as an old photo or one saved from a message
 Enlarging a modern camera photo works, but takes minutes and produces a very large
 file.
 
+On the desktop you can also **drag a picture onto the window**. If that would
+discard a result you have not saved, EyeRobot asks first.
+
 ## 2. Try it on one spot
 
 Tap **Quick preview**, put the box on a part that matters (a face, some text,

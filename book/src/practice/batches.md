@@ -6,6 +6,7 @@ To enhance a set of pictures with the same settings, choose them together:
 - **A folder** (desktop only): every picture directly inside it. Files that
   EyeRobot made, with `-eyerobot-` in their names, are left out, so a folder can
   be run again.
+- **Drag and drop** (desktop only): drop pictures or folders on the window.
 
 Pick the model, size and denoise strength, then tap **Enhance and save all**.
 

@@ -3,7 +3,7 @@ use std::{fs, path::Path};
 
 use eyerobot_engine::{decode, job};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State, Wry};
+use tauri::{AppHandle, Emitter, Manager, State, Wry};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath, PickerMode};
 use tauri_plugin_fs::FsExt;
 
@@ -220,4 +220,48 @@ pub fn platform() -> Platform {
     Platform {
         folders: !cfg!(target_os = "android"),
     }
+}
+
+/// Takes note of files handed to the app, by a drop for instance, and tells the
+/// user interface. It decides when to open them, so that nothing unsaved is lost
+/// without asking.
+pub fn receive(app: &AppHandle, files: Vec<FilePath>) {
+    if files.is_empty() {
+        return;
+    }
+    if let Ok(mut waiting) = app.state::<Jobs>().incoming.lock() {
+        // The newest delivery replaces one that was never opened.
+        *waiting = files;
+    }
+    let _ = app.emit("incoming", ());
+}
+
+/// How many files are waiting to be opened.
+#[tauri::command]
+pub fn waiting(jobs: State<Jobs>) -> Result<usize, String> {
+    Ok(jobs.incoming.lock().map_err(|e| e.to_string())?.len())
+}
+
+/// Forgets the files that are waiting.
+#[tauri::command]
+pub fn dismiss_incoming(jobs: State<Jobs>) -> Result<(), String> {
+    jobs.incoming.lock().map_err(|e| e.to_string())?.clear();
+    Ok(())
+}
+
+/// Opens the files that are waiting.
+#[tauri::command]
+pub async fn open_incoming(app: AppHandle) -> Result<Option<Opened>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let files = std::mem::take(
+            &mut *app
+                .state::<Jobs>()
+                .incoming
+                .lock()
+                .map_err(|e| e.to_string())?,
+        );
+        open_files(&app, files)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

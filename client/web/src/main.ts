@@ -9,6 +9,7 @@ import { listen } from '@tauri-apps/api/event';
 
 import { Batch, place, type News, type Summary } from './batch';
 import { chooseSpot } from './crop';
+import { watchIncoming } from './incoming';
 import { Picture } from './picture';
 import { drawStars } from './stars';
 import { openViewer } from './viewer';
@@ -143,6 +144,7 @@ async function work(action: () => Promise<void>) {
   state.working = false;
   $('working').hidden = true;
   render();
+  look();
 }
 
 /** Shows what was opened. null: nothing was, so keep what was there. */
@@ -344,6 +346,13 @@ listen<[number, number]>('progress', ({ payload: [done, total] }) => {
 });
 
 listen<News>('batch', ({ payload }) => state.batch?.tell(payload));
+
+const look: () => void = watchIncoming({
+  busy: () => state.working || document.body.classList.contains('viewing'),
+  unsaved: () => state.latest !== null && !state.saved && !state.replaced,
+  open: () => work(async () => opened(await invoke<Opened | null>('open_incoming'))),
+  fail,
+});
 
 const sky = $<HTMLCanvasElement>('stars');
 drawStars(sky);

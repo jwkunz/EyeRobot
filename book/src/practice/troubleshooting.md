@@ -49,8 +49,8 @@ closed mid-run), EyeRobot stops using it. To let it try again:
 
 ## Not yet available
 
-Video, drag and drop, "Open with", sharing to or from other apps, HEIC, and
-keeping a job running reliably in the background.
+Video, "Open with", sharing to or from other apps, HEIC, and keeping a job
+running reliably in the background.
 
 ## Privacy
 

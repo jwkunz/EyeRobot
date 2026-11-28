@@ -27,7 +27,7 @@ use eyerobot_engine::{
     Device, Error, Rgb,
 };
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent};
 use tauri_plugin_dialog::FilePath;
 
 /// The longer side of the picture shown for a result. Larger results are
@@ -103,6 +103,8 @@ struct Jobs {
     reference: Mutex<Option<Arc<Thumbnail>>>,
     /// The pictures of a batch, if several were chosen.
     batch: Mutex<Vec<FilePath>>,
+    /// Files handed to the app that have not been opened yet.
+    incoming: Mutex<Vec<FilePath>>,
 }
 
 #[derive(Deserialize)]
@@ -775,9 +777,19 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(media::init())
         .manage(Jobs::default())
+        .on_window_event(|window, event| {
+            // Pictures or folders dropped on the window (requirement F-5).
+            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
+                let files = paths.iter().cloned().map(FilePath::Path).collect();
+                open::receive(window.app_handle(), files);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             open::choose,
             open::platform,
+            open::waiting,
+            open::open_incoming,
+            open::dismiss_incoming,
             run_batch,
             enhance,
             repeat,

@@ -23,6 +23,14 @@
         </div>
       </header>
 
+      <section id="incoming" class="panel" role="status" hidden>
+        <p id="incoming-text"></p>
+        <div class="pair">
+          <button id="incoming-open" class="primary">Open</button>
+          <button id="incoming-ignore">Ignore</button>
+        </div>
+      </section>
+
       <section class="panel">
         <button id="choose" class="wide">Choose picture</button>
         <div class="choosers">
@@ -138,6 +146,8 @@
         <button value="replace" class="danger">Replace it</button>
       </form>
     </dialog>
+
+    <div id="drop" hidden><p>Drop pictures or a folder</p></div>
 
     <div id="cropper" hidden>
       <div class="stage">

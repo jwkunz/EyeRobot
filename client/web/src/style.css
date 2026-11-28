@@ -807,6 +807,47 @@ dialog::backdrop {
   gap: 0.6rem;
 }
 
+/* Stays in sight wherever the page is scrolled to. */
+#incoming {
+  position: fixed;
+  z-index: 5;
+  left: max(16px, calc(50% - 21rem));
+  right: max(16px, calc(50% - 21rem));
+  bottom: max(env(safe-area-inset-bottom), 2.8rem);
+  background: #0c1233;
+  border-color: var(--cyan);
+  box-shadow: 0 0 30px rgb(56 225 255 / 0.35);
+}
+
+#incoming p {
+  margin-top: 0;
+}
+
+/* Shown while files are dragged over the window. */
+#drop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(3 6 20 / 0.82);
+  pointer-events: none;
+}
+
+#drop p {
+  width: 100%;
+  max-width: 30rem;
+  padding: 4rem 1rem;
+  text-align: center;
+  font-family: var(--display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--cyan);
+  border: 2px dashed var(--cyan);
+  border-radius: 20px;
+}
+
 footer {
   text-align: center;
 }

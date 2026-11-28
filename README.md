@@ -21,7 +21,8 @@ Enhance pictures on your own device with
 - Adjust before and after: crop, rotate, light and color, filters, sharpening and
   noise reduction.
 - Try the settings on one spot with a quick preview.
-- Enhance several pictures, or a folder, in one go.
+- Enhance several pictures, or a folder, in one go. Drag and drop them on the
+  desktop.
 - Zoom, compare before and after with a slider, save a copy or replace the
   original. Location data is removed.
 

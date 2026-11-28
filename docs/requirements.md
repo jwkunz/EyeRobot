@@ -22,10 +22,10 @@ Android app and a command-line tool. All processing happens on the device.
 | 1.0.0 | Pictures on desktop and Android | I |
 | Later | Video; the picture features marked below as not yet built | I (video number not set) |
 
-Not yet built as of 1.0.0, though listed below: sharing on Android (F-4), "Open with" and drag and drop
-(F-5), background batches (F-7), HEIC (IO-9) and the later editing tools (ED-6).
+Not yet built as of 1.0.0, though listed below: sharing on Android (F-4), "Open with" (F-5), background batches (F-7), HEIC (IO-9) and the later editing tools (ED-6).
 The comparison slider (F-1) arrived in 1.1.0 and the quick preview (F-3) in
-1.2.0, and the batch queue (F-2) in 1.3.0.
+1.2.0, and the batch queue (F-2) in 1.3.0 and drag and drop
+in 1.4.0.
 
 ## Platforms and distribution
 
