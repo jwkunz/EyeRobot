@@ -9,6 +9,7 @@ pub mod device;
 pub mod edit;
 pub mod encode;
 mod error;
+pub mod heif;
 pub mod job;
 pub mod metadata;
 pub mod models;

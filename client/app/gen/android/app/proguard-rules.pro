@@ -24,5 +24,6 @@
 -keep class io.github.jwkunz.eyerobot.TargetArgs { *; }
 -keep class io.github.jwkunz.eyerobot.ReplaceArgs { *; }
 -keep class io.github.jwkunz.eyerobot.ShareArgs { *; }
+-keep class io.github.jwkunz.eyerobot.ConvertArgs { *; }
 -keep class io.github.jwkunz.eyerobot.ProgressArgs { *; }
 -keep class io.github.jwkunz.eyerobot.EndArgs { *; }

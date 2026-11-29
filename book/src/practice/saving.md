@@ -51,15 +51,29 @@ Writes the result over the picture you chose. **This cannot be undone.**
 3. EyeRobot checks that the file still holds the picture you chose. If not, it
    writes nothing.
 
-The button is grayed out, with a reason, when replacing is not possible: for
-pictures that are not stored in the phone's gallery (such as cloud-only photos),
-or when the result is too large for the original's format.
+The button is grayed out, with a reason, when replacing is not possible: for HEIC
+pictures, for pictures that are not stored in the phone's gallery (such as
+cloud-only photos or ones shared by some apps), or when the result is too large
+for the original's format.
 
 ## Formats
 
 The result keeps your picture's format. JPEG is saved at quality 92 and WebP at 90.
 If a result is too large for its format (WebP allows 16,383 pixels per side), it
 is saved as PNG.
+
+## HEIC pictures
+
+The Android app reads HEIC using the phone's own decoder. EyeRobot cannot write
+HEIC, so:
+
+- results are saved and shared as **JPEG** (PNG if too large for JPEG);
+- **Replace original** is not available;
+- colors are converted to the standard **sRGB** set, so the most saturated colors
+  of a wide-color camera are slightly reduced.
+
+Camera details are kept, as for other pictures, and the location is removed. The
+desktop app and the command do not read HEIC.
 
 ## What happens to photo information
 

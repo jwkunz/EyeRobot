@@ -19,14 +19,18 @@ Android app and a command-line tool. All processing happens on the device.
 
 | Version | Scope | Src |
 |---------|-------|:---:|
-| 1.0.0 | Pictures on desktop and Android | I |
-| Later | Video; the picture features marked below as not yet built | I (video number not set) |
+| 1.0.0 | Pictures on desktop and Android: enhancing, editing, saving | I |
+| 1.1.0 | Comparison slider (F-1) | I |
+| 1.2.0 | Quick preview (F-3) | I |
+| 1.3.0 | Batch queue (F-2) | I |
+| 1.4.0 | Drag and drop (F-5) | I |
+| 1.5.0 | "Open with" (F-5) | I |
+| 1.6.0 | Sharing on Android (F-4) | I |
+| 1.7.0 | Background jobs on Android (F-7) | I |
+| 1.8.0 | HEIC on Android (IO-9) | I |
+| Later | Video; the later editing tools (ED-6) | I (video number not set) |
 
-Not yet built: HEIC (IO-9) and the later editing tools (ED-6).
-Added since: the comparison slider (F-1) in 1.1.0, quick preview (F-3) in 1.2.0,
-the batch queue (F-2) in 1.3.0, and drag and drop (1.4.0) and "Open with" (1.5.0)
-for F-5, and sharing on Android (F-4) in 1.6.0 and background jobs
-(F-7) in 1.7.0.
+1.1.0 to 1.7.0 were development steps, released together as 1.8.0.
 
 ## Platforms and distribution
 
@@ -78,7 +82,7 @@ are out of scope.
 | ID | Requirement | Src |
 |----|-------------|:---:|
 | IO-1 | Read PNG, JPEG and WebP | P |
-| IO-9 | Android: also read HEIC, using the phone's built-in decoder | I |
+| IO-9 | Android: also read HEIC, using the phone's built-in decoder. Results are JPEG, in sRGB | I (output: P) |
 | IO-2 | Write PNG, JPEG or WebP, with a quality setting for lossy formats | I |
 | IO-3 | Scale 2×, 3× or 4×. Models without that native scale run at 4× and are resampled down with a Lanczos filter, as upstream does | I (method: P) |
 | IO-4 | Keep EXIF data, except location (IO-10), and apply EXIF orientation, without rotating twice | I |

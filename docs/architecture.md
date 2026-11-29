@@ -1,7 +1,7 @@
 # Architecture
 
-**Status: partly built.** The engine, command and a prototype app exist. Video,
-sharing and background work are proposed. Requirement IDs refer to
+**Status: built for pictures.** The engine, command and both apps exist. Video is
+proposed. Requirement IDs refer to
 [requirements.md](requirements.md).
 
 ## Overview
@@ -100,17 +100,23 @@ A 192-megapixel result cannot be loaded into a WebView. The comparison view
 (F-1) asks the engine for downscaled overviews and full-resolution crops of what
 is on screen.
 
-Proposed: plain TypeScript, as in LANline.
+Plain TypeScript, as in LANline.
 
 ## Android specifics
 
-Tauri covers the window and commands. These need Kotlin:
+Tauri covers the window and commands. The rest is Kotlin, in `MediaPlugin` and
+`JobService`:
 
-- receiving and sending shared images (F-4),
-- decoding HEIC with the system decoder and passing pixels and metadata to the
-  engine (IO-9),
-- a foreground service for long work (F-7, V-1),
-- saving through MediaStore and reading `content://` URIs (F-8).
+- receiving and sending shared pictures (F-4). Only other apps' `content://`
+  addresses are accepted, and only the cache's `share` folder is offered out;
+- decoding HEIC with the system decoder into a PNG; the engine reads the camera
+  details from the HEIC file itself and carries them over (IO-9);
+- a foreground service with a wake lock around long work (F-7, V-1);
+- looking up file names, and replacing originals through MediaStore.
+
+Everything that hands the app pictures (a drop, "Open with", a share) goes into
+one waiting list, which the user interface opens at once if nothing would be
+lost, and otherwise asks about.
 
 Android 15 limits some foreground service types, including media processing, to
 about six hours a day. Resumable jobs (V-2) must expect to be stopped. Verify the

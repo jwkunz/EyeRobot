@@ -79,6 +79,11 @@ mod platform {
         Err("sharing is for the Android app".into())
     }
 
+    /// There is no system decoder to use on the desktop.
+    pub fn decode_heif(_: &AppHandle, _: &Path, _: &Path) -> Result<(), String> {
+        Err("HEIC pictures are only supported in the Android app".into())
+    }
+
     /// A desktop lets a program run in the background by itself.
     pub fn working(_: &AppHandle, _: &str, _: usize, _: usize) {}
 
@@ -218,6 +223,21 @@ mod platform {
         summary: Option<&'a str>,
     }
 
+    #[derive(Serialize)]
+    struct Convert<'a> {
+        input: &'a Path,
+        output: &'a Path,
+    }
+
+    /// Has the system's decoder turn the HEIC file `input` into the PNG `output`.
+    pub fn decode_heif(app: &AppHandle, input: &Path, output: &Path) -> Result<(), String> {
+        app.state::<Handle>()
+            .0
+            .run_mobile_plugin::<Done>("convert", Convert { input, output })
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
     /// Starts the foreground service, or updates its notification. A failure
     /// only loses the notification, so it is not passed on.
     pub fn working(app: &AppHandle, text: &str, done: usize, total: usize) {
@@ -283,4 +303,6 @@ mod platform {
     }
 }
 
-pub use platform::{idle, init, name, replace, replace_problem, share, shared, working};
+pub use platform::{
+    decode_heif, idle, init, name, replace, replace_problem, share, shared, working,
+};

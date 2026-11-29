@@ -6,6 +6,9 @@ import android.content.ClipData
 import android.content.ContentUris
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.ColorSpace
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -43,6 +46,15 @@ class ReplaceArgs {
   lateinit var result: String
   lateinit var original: String
 }
+
+@InvokeArg
+class ConvertArgs {
+  lateinit var input: String
+  lateinit var output: String
+}
+
+/** The most pixels a picture may have, as in the engine. */
+private const val MAX_PIXELS = 100_000_000L
 
 @InvokeArg
 class ProgressArgs {
@@ -112,6 +124,37 @@ class MediaPlugin(private val activity: Activity) : Plugin(activity) {
     }
     return streams.filter {
       it.scheme == "content" && it.authority?.startsWith(activity.packageName) != true
+    }
+  }
+
+  /**
+   * Decodes a HEIC picture with the system's decoder, the right way up and in
+   * the standard sRGB colors, and writes it as PNG.
+   */
+  @Command
+  fun convert(invoke: Invoke) {
+    val args = invoke.parseArgs(ConvertArgs::class.java)
+    thread {
+      try {
+        val source = ImageDecoder.createSource(File(args.input))
+        val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+          val pixels = info.size.width.toLong() * info.size.height
+          require(pixels <= MAX_PIXELS) {
+            "the picture is larger than ${MAX_PIXELS / 1_000_000} megapixels"
+          }
+          // Ordinary memory, which can be read back to save it.
+          decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+          decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+        }
+        File(args.output).outputStream().use {
+          check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) { "it could not be copied" }
+        }
+        bitmap.recycle()
+        invoke.resolve(JSObject())
+      } catch (e: Throwable) {
+        // Also running out of memory.
+        invoke.reject("that HEIC picture could not be read: ${e.message}")
+      }
     }
   }
 

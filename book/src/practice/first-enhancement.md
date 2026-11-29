@@ -7,8 +7,9 @@ a mouse click on the desktop.
 
 ## 1. Choose a picture
 
-Tap **Choose picture** and select a **PNG, JPEG or WebP** file. HEIC pictures are
-not supported yet.
+Tap **Choose picture** and select a **PNG, JPEG or WebP** file. The Android app
+also reads **HEIC**, the format many phone cameras use; see
+[HEIC pictures](saving.md#heic-pictures).
 
 ![A chosen picture shown above the Adjust before enhancing panel](../images/app-chosen.png)
 

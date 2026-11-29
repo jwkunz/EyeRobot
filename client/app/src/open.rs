@@ -1,7 +1,7 @@
 //! Opening pictures: from the pickers, and from whatever else hands the app files.
 use std::{fs, path::Path};
 
-use eyerobot_engine::{decode, job};
+use eyerobot_engine::{decode, encode::Format, heif, job};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, Wry};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath, PickerMode};
@@ -76,25 +76,77 @@ fn stem(file: &FilePath, known: Option<&str>) -> String {
 
 /// The system's file picker, showing pictures.
 fn picker(app: &AppHandle) -> FileDialogBuilder<Wry> {
+    let kinds: &[&str] = if cfg!(target_os = "android") {
+        &["png", "jpg", "jpeg", "webp", "heic", "heif"]
+    } else {
+        &["png", "jpg", "jpeg", "webp"]
+    };
     app.dialog()
         .file()
-        .add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])
+        .add_filter("Pictures", kinds)
         .set_picker_mode(PickerMode::Image)
 }
 
+/// A picture as the engine will read it.
+pub struct Loaded {
+    pub bytes: Vec<u8>,
+    /// A file name whose extension matches the contents.
+    pub name: String,
+    /// Whether `bytes` are a copy decoded from a HEIC file, which results cannot
+    /// be written back into.
+    pub from_heic: bool,
+}
+
+impl Loaded {
+    /// The format results are saved in: the picture's own, and JPEG for HEIC,
+    /// which cannot be written.
+    pub fn format(name: &str, from_heic: bool) -> Option<Format> {
+        if from_heic {
+            Some(Format::Jpeg)
+        } else {
+            Format::from_path(Path::new(name))
+        }
+    }
+}
+
+/// Turns a HEIC picture into PNG with the system's decoder, keeping the camera
+/// details and dropping the location.
+fn from_heic(app: &AppHandle, heic: &[u8]) -> Result<Vec<u8>, String> {
+    let cache = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    let folder = cache.join("heic");
+    let text = |e: std::io::Error| e.to_string();
+    fs::create_dir_all(&folder).map_err(text)?;
+    let (input, output) = (folder.join("in.heic"), folder.join("out.png"));
+    let decoded = fs::write(&input, heic)
+        .map_err(text)
+        .and_then(|()| media::decode_heif(app, &input, &output))
+        .and_then(|()| fs::read(&output).map_err(text));
+    let _ = fs::remove_dir_all(&folder);
+    Ok(heif::carry_exif(heic, decoded?))
+}
+
 /// Reads a picture natively. (The web view on Android can be refused when it reads
-/// a picked file itself.) Returns its contents and a file name for it, whose
-/// extension matches the contents.
-pub fn read_picture(app: &AppHandle, file: &FilePath) -> Result<(Vec<u8>, String), String> {
-    let bytes = app
+/// a picked file itself.)
+pub fn read_picture(app: &AppHandle, file: &FilePath) -> Result<Loaded, String> {
+    let mut bytes = app
         .fs()
         .read(file.clone())
         .map_err(|e| format!("could not read that picture: {e}"))?;
-    let (_, extension) = kind(&bytes)
-        .ok_or("that is not a PNG, JPEG or WebP picture (HEIC is not supported yet)")?;
+    let heic = heif::is_heif(&bytes);
+    if heic {
+        bytes = from_heic(app, &bytes)?;
+    }
+    let (_, extension) = kind(&bytes).ok_or(if cfg!(target_os = "android") {
+        "that is not a PNG, JPEG, WebP or HEIC picture"
+    } else {
+        "that is not a PNG, JPEG or WebP picture"
+    })?;
     let known = media::name(app, file);
-    let name = format!("{}.{extension}", stem(file, known.as_deref()));
-    Ok((bytes, name))
+    Ok(Loaded {
+        bytes,
+        name: format!("{}.{extension}", stem(file, known.as_deref())),
+        from_heic: heic,
+    })
 }
 
 /// Forgets the chosen picture or batch and everything made from it.
@@ -112,7 +164,11 @@ pub fn forget(app: &AppHandle, jobs: &Jobs) -> Result<(), String> {
 /// Makes `file` the chosen picture.
 fn open_picture(app: &AppHandle, jobs: &Jobs, file: FilePath) -> Result<Picked, String> {
     // If this one cannot be read, what was there stays.
-    let (bytes, name) = read_picture(app, &file)?;
+    let Loaded {
+        bytes,
+        name,
+        from_heic,
+    } = read_picture(app, &file)?;
     // Decode it now: the preview then shows exactly what will be edited.
     let trial = work_dir(app)?.join("trial");
     fs::create_dir_all(&trial).map_err(|e| e.to_string())?;
@@ -132,6 +188,7 @@ fn open_picture(app: &AppHandle, jobs: &Jobs, file: FilePath) -> Result<Picked, 
         name: name.clone(),
         bytes,
         size,
+        from_heic,
     });
     Ok(Picked { name, preview })
 }

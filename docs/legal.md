@@ -33,6 +33,8 @@ To check before release:
   matters for your use.
 - Video codecs can carry patent obligations separate from software licenses.
 
+HEIC pictures are decoded by Android itself; EyeRobot ships no HEIC decoder.
+
 ## Privacy
 
 The app makes no network connections and collects nothing. Images stay on the

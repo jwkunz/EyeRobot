@@ -27,8 +27,8 @@ closed mid-run), EyeRobot stops using it. To let it try again:
 
 ## A picture will not open
 
-- Only PNG, JPEG and WebP are supported. On many phones the camera can save HEIC;
-  switch the camera's picture format to JPEG, or export a JPEG copy.
+- PNG, JPEG and WebP are supported, and HEIC on Android. On the desktop, export a
+  JPEG copy of a HEIC picture first.
 - The file may be damaged. Try opening it elsewhere.
 
 ## The result looks wrong
@@ -49,7 +49,7 @@ closed mid-run), EyeRobot stops using it. To let it try again:
 
 ## Not yet available
 
-Video and HEIC.
+Video, and HEIC on the desktop.
 
 ## Privacy
 

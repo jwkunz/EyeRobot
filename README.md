@@ -23,14 +23,15 @@ Enhance pictures on your own device with
 - Try the settings on one spot with a quick preview.
 - Enhance several pictures, or a folder, in one go. Drag and drop them on the
   desktop.
-- On Android, receive pictures from other apps' Share menu and share results.
+- On Android, receive pictures from other apps' Share menu, share results, read
+  HEIC, and keep working in the background.
 - Zoom, compare before and after with a slider, save a copy or replace the
   original. Location data is removed.
 
 The desktop AppImage also works as a command:
 
 ```bash
-./eyerobot-v1.0.0-x86_64.AppImage enhance photo.jpg      # see --help
+./eyerobot-v*-x86_64.AppImage enhance photo.jpg      # see --help
 ```
 
 ## Get it

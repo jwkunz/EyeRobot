@@ -1,5 +1,5 @@
 //! The Tauri shell: picks a picture, runs the engine and, when asked, saves the
-//! result or puts it in place of the original. A first prototype.
+//! result or puts it in place of the original.
 mod background;
 mod batch;
 #[cfg(not(target_os = "android"))]
@@ -66,6 +66,8 @@ struct Source {
     bytes: Vec<u8>,
     /// Width and height, the right way up.
     size: (usize, usize),
+    /// `bytes` are a copy decoded from a HEIC file.
+    from_heic: bool,
 }
 
 /// The latest result, waiting in the app's cache. Further steps start from it,
@@ -80,6 +82,8 @@ struct Ready {
     /// The chosen picture's name without extension, and its format.
     stem: String,
     format: Format,
+    /// The original is a HEIC file, so it cannot be written over.
+    from_heic: bool,
     width: usize,
     height: usize,
     /// What has been done to it, such as "4×" or "½".
@@ -151,14 +155,20 @@ fn batch_one(
     let folder = work_dir(app).map_err(failed)?.join("batch");
     let _ = fs::remove_dir_all(&folder);
     let mut attempt = || {
-        let (bytes, name) = open::read_picture(app, file).map_err(failed)?;
+        let open::Loaded {
+            bytes,
+            name,
+            from_heic,
+        } = open::read_picture(app, file).map_err(failed)?;
+        let format = open::Loaded::format(&name, from_heic);
         fs::create_dir_all(&folder).map_err(|e| failed(e.to_string()))?;
         let input = folder.join(name);
         fs::write(&input, bytes).map_err(|e| failed(e.to_string()))?;
         let mut settings =
             settings(request, Edits::default(), folder.join("out")).map_err(failed)?;
-        // Straight to the picture's own format, with nothing to show.
-        (settings.format, settings.preview) = (None, None);
+        // Straight to the picture's own format, with nothing to show. (Left
+        // unset, a result too large for it becomes PNG instead of failing.)
+        (settings.format, settings.preview) = (format.filter(|_| from_heic), None);
         let mut notes = Vec::new();
         let outcome = job::enhance_file(
             &input,
@@ -303,6 +313,9 @@ fn final_format(ready: &Ready, edits: &Edits) -> Format {
 }
 
 fn replace_problem(app: &AppHandle, ready: &Ready, edits: &Edits) -> Option<String> {
+    if ready.from_heic {
+        return Some("EyeRobot cannot write HEIC files; save a copy instead".into());
+    }
     if final_format(ready, edits) != ready.format {
         return Some(format!(
             "the result is too big to save as {}",
@@ -342,7 +355,8 @@ fn begin(app: &AppHandle, jobs: &Jobs) -> Result<Ready, String> {
     fs::create_dir_all(&folder).map_err(text)?;
     let original = folder.join(&picked.name);
     fs::write(&original, &picked.bytes).map_err(text)?;
-    let format = Format::from_path(&original).ok_or("unknown kind of picture")?;
+    let format =
+        open::Loaded::format(&picked.name, picked.from_heic).ok_or("unknown kind of picture")?;
     Ok(Ready {
         working: original.clone(),
         source: picked.file.clone(),
@@ -355,6 +369,7 @@ fn begin(app: &AppHandle, jobs: &Jobs) -> Result<Ready, String> {
         .to_owned(),
         original,
         format,
+        from_heic: picked.from_heic,
         width: 0,
         height: 0,
         steps: Vec::new(),
