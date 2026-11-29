@@ -180,17 +180,25 @@ fn open_picture(app: &AppHandle, jobs: &Jobs, file: FilePath) -> Result<Picked, 
     let size = (picture.rgb.width, picture.rgb.height);
     let base = Base::new(picture.thumbnail(PREVIEW_SIDE).map_err(|e| e.to_string())?)?;
     let preview = show(&base.small)?;
+    // Show the user's own file name, not that of the copy decoded from it.
+    let shown = match name.rsplit_once('.') {
+        Some((stem, _)) if from_heic => format!("{stem}.heic"),
+        _ => name.clone(),
+    };
     // A result belongs to the picture it came from.
     forget(app, jobs)?;
     *jobs.before.lock().map_err(|e| e.to_string())? = Some(base);
     *jobs.picked.lock().map_err(|e| e.to_string())? = Some(Source {
         file,
-        name: name.clone(),
+        name,
         bytes,
         size,
         from_heic,
     });
-    Ok(Picked { name, preview })
+    Ok(Picked {
+        name: shown,
+        preview,
+    })
 }
 
 /// What opening some files led to: one picture to work on, or a batch.
